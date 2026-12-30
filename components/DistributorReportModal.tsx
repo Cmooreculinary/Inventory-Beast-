@@ -2,6 +2,7 @@
 import React from 'react';
 import { InventoryItem } from '../types';
 import { XIcon } from './icons';
+import { lineCents, formatCents } from '../lib/inventoryMath';
 
 interface DistributorReportModalProps {
     reportData: {
@@ -85,7 +86,7 @@ const DistributorReportModal: React.FC<DistributorReportModalProps> = ({ reportD
                                     <td className="p-2 text-center">{item.quantity}</td>
                                     <td className="p-2">{item.unit}</td>
                                     <td className="p-2 text-right">${item.price.toFixed(2)}</td>
-                                    <td className="p-2 text-right font-semibold">${(item.price * (parseFloat(item.quantity) || 0)).toFixed(2)}</td>
+                                    <td className="p-2 text-right font-semibold">${formatCents(lineCents(item.price, item.quantity))}</td>
                                 </tr>
                             ))}
                         </tbody>

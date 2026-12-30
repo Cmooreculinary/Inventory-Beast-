@@ -20,6 +20,7 @@ import DocumentAnalyzer from './components/DocumentAnalyzer';
 import DeepResearch from './components/DeepResearch';
 import SmartSearchModal from './components/SmartSearchModal';
 import { RowDraft, toDraft, changeDraft, draftUpdates, convertDraft } from './lib/rowDraft';
+import { totalCents, formatCents, isBelowPar as isBelowParLevel } from './lib/inventoryMath';
 
 // --- Types for Speech Recognition API ---
 declare global {
@@ -159,9 +160,7 @@ const InventoryItemRow: React.FC<InventoryItemRowProps> = ({ item, onDelete, onU
 
     const commonInputClass = "bg-black/20 backdrop-blur-sm border border-brand-text/20 p-1 rounded w-full text-brand-text text-sm focus:ring-1 focus:ring-brand-accent focus:border-brand-accent outline-none";
 
-    const quantityNum = parseFloat(item.quantity);
-    const parLevelNum = parseFloat(item.parLevel);
-    const isBelowPar = highlightLowStock && !isNaN(quantityNum) && !isNaN(parLevelNum) && parLevelNum > 0 && quantityNum < parLevelNum;
+    const isBelowPar = highlightLowStock && isBelowParLevel(item.quantity, item.parLevel);
 
 
     return (
@@ -562,7 +561,7 @@ export default function App() {
             );
 
             if (reportItems.length > 0) {
-                const totalValue = reportItems.reduce((acc, item) => acc + item.price * (parseFloat(item.quantity) || 0), 0);
+                const totalValue = totalCents(reportItems.map(item => ({ perUnit: item.price, quantity: item.quantity }))) / 100;
                 const canonicalDistributorName = reportItems[0].distributor || distributorName.charAt(0).toUpperCase() + distributorName.slice(1);
                 
                 setDistributorReport({
@@ -669,7 +668,7 @@ export default function App() {
     setSelectedItems(new Set());
   };
 
-  const totalValue = sortedAndFilteredInventory.reduce((acc, item) => acc + item.cost * (parseFloat(item.quantity) || 0), 0);
+  const totalValueCents = totalCents(sortedAndFilteredInventory.map(item => ({ perUnit: item.cost, quantity: item.quantity })));
 
   const glassButtonBase = 'backdrop-blur-md border rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm hover:shadow-md';
   const glassInputBase = 'bg-black/20 backdrop-blur-sm border border-brand-text/20 rounded-lg focus:ring-2 focus:ring-brand-accent focus:border-brand-accent outline-none transition';
@@ -905,7 +904,7 @@ export default function App() {
           </div>
           <div className="text-right">
              <p className="text-brand-text-muted text-sm">Total Value (Filtered)</p>
-             <p className="text-3xl font-bold text-brand-text font-serif">${totalValue.toFixed(2)}</p>
+             <p className="text-3xl font-bold text-brand-text font-serif">${formatCents(totalValueCents)}</p>
           </div>
         </header>
         
