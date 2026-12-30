@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { REPORT_PRINT_CSS } from './printStyles.ts';
 
 const read = (path: string) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const app = read('../App.tsx');
@@ -12,4 +13,12 @@ test('the page and the report value lines with the shared maths', () => {
     assert.ok(!modal.includes('parseFloat(item.quantity)'));
     assert.ok(app.includes('totalCents('));
     assert.ok(app.includes('formatCents('));
+});
+
+test('printing keeps the report and hides everything around it', () => {
+    assert.ok(!REPORT_PRINT_CSS.includes('body > *:not(.print-container)'));
+    assert.ok(REPORT_PRINT_CSS.includes('#root > div > *:not(.print-wrapper)'));
+    assert.ok(REPORT_PRINT_CSS.includes('.print-container .no-print'));
+    assert.ok(modal.includes('print-wrapper'));
+    assert.ok(modal.includes('REPORT_PRINT_CSS'));
 });
