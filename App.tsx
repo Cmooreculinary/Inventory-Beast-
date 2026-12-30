@@ -19,7 +19,7 @@ import BulkEditModal, { BulkUpdateData } from './components/BulkEditModal';
 import DocumentAnalyzer from './components/DocumentAnalyzer';
 import DeepResearch from './components/DeepResearch';
 import SmartSearchModal from './components/SmartSearchModal';
-import { RowDraft, toDraft, changeDraft, draftUpdates } from './lib/rowDraft';
+import { RowDraft, toDraft, changeDraft, draftUpdates, convertDraft } from './lib/rowDraft';
 
 // --- Types for Speech Recognition API ---
 declare global {
@@ -54,6 +54,9 @@ const InventoryItemRow: React.FC<InventoryItemRowProps> = ({ item, onDelete, onU
     const targetFieldRef = useRef<keyof Pick<InventoryItem, 'quantity' | 'price' | 'cost'> | null>(null);
     const [unitSuggestions, setUnitSuggestions] = useState<string[]>([]);
     const [isSuggestingUnits, setIsSuggestingUnits] = useState(false);
+    // The conversion answer arrives later, so it is applied to the newest draft.
+    const editValuesRef = useRef(editValues);
+    editValuesRef.current = editValues;
 
 
     const handleFieldChange = useCallback((field: keyof RowDraft, value: string) => {
@@ -108,8 +111,13 @@ const InventoryItemRow: React.FC<InventoryItemRowProps> = ({ item, onDelete, onU
         if (toUnit && toUnit.trim() !== '') {
             setIsQuantityConverting(true);
             try {
-                const newQuantity = await convertUnit(editValues.name, editValues.quantity, editValues.unit, toUnit.trim(), location);
-                setEditValues(prev => ({ ...prev, quantity: newQuantity, unit: toUnit.trim() }));
+                const answer = await convertUnit(editValues.name, editValues.quantity, editValues.unit, toUnit.trim(), location);
+                const next = convertDraft(editValuesRef.current, answer, toUnit);
+                if (!next) {
+                    alert(`Cannot convert "${editValuesRef.current.unit}" to "${toUnit.trim()}" for this item.`);
+                } else {
+                    setEditValues(next);
+                }
             } catch (err) {
                 alert(err instanceof Error ? err.message : 'Conversion failed');
             } finally {
