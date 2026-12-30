@@ -56,3 +56,8 @@ test('the search box may shrink on a narrow screen', () => {
     assert.ok(classes.includes('w-56'));
     assert.ok(classes.includes('max-w-full'));
 });
+
+test('the business location is remembered', () => {
+    assert.ok(app.includes("localStorage.getItem('inventory_beast_location')"));
+    assert.ok(app.includes("localStorage.setItem('inventory_beast_location', location)"));
+});

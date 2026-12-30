@@ -371,7 +371,21 @@ export default function App() {
     }
   }, [inventory]);
 
-  const [location, setLocation] = useState<string>('New York, NY');
+  const [location, setLocation] = useState<string>(() => {
+    try {
+      return localStorage.getItem('inventory_beast_location') || 'New York, NY';
+    } catch {
+      // Storage may be unavailable
+    }
+    return 'New York, NY';
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('inventory_beast_location', location);
+    } catch {
+      // Ignore quota errors
+    }
+  }, [location]);
   const [inputMode, setInputMode] = useState<InputMode>(InputMode.Text);
   const [leftPanelTab, setLeftPanelTab] = useState<'add' | 'tools'>('add');
   const [selectedTool, setSelectedTool] = useState<'inventoryAnalytics' | 'docAnalyze' | 'deepResearch' | 'imageAnalyze' | 'videoAnalyze' | 'audioTranscribe' | 'imageGenerator' | 'roadmap' | 'appSummary'>('inventoryAnalytics');
