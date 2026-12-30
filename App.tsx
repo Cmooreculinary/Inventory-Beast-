@@ -560,7 +560,7 @@ export default function App() {
     setIsLoading(true);
     setLoadingMessage(`Formatting for ${format}...`);
     try {
-        const formattedData = await formatInventoryForExport(inventory, format, selectedLLM);
+        const formattedData = await formatInventoryForExport(inventory, format);
         setExportData({title: `Exported Inventory (${format})`, content: formattedData});
     } catch(err) {
         setError(err instanceof Error ? err.message : 'Failed to export data.');

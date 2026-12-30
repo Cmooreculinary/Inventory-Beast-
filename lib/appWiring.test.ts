@@ -61,3 +61,7 @@ test('the business location is remembered', () => {
     assert.ok(app.includes("localStorage.getItem('inventory_beast_location')"));
     assert.ok(app.includes("localStorage.setItem('inventory_beast_location', location)"));
 });
+
+test('exports no longer call the server', () => {
+    assert.ok(!read('../services/geminiService.ts').includes('/api/inventory/export'));
+});

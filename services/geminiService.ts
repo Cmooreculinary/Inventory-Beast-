@@ -1,4 +1,5 @@
 import { InventoryItem, ExportFormat } from '../types';
+import { toCsv, toList } from '../lib/exportFormats';
 
 export type ChatMessagePayload = {
   sender: 'user' | 'bot';
@@ -117,18 +118,12 @@ export const processImageInventory = async (imageFile: File, location: string, m
 
 export const formatInventoryForExport = async (
   items: InventoryItem[],
-  format: ExportFormat,
-  model: string
+  format: ExportFormat
 ): Promise<string> => {
   if (format === ExportFormat.JSON) {
     return JSON.stringify(items, null, 2);
   }
-  const res = await postJson<{ content: string }>('/api/inventory/export', {
-    items,
-    format,
-    model,
-  });
-  return res.content;
+  return format === ExportFormat.CSV ? toCsv(items) : toList(items);
 };
 
 export const convertUnit = async (
