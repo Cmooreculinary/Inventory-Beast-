@@ -19,6 +19,7 @@ import BulkEditModal, { BulkUpdateData } from './components/BulkEditModal';
 import DocumentAnalyzer from './components/DocumentAnalyzer';
 import DeepResearch from './components/DeepResearch';
 import SmartSearchModal from './components/SmartSearchModal';
+import { RowDraft, toDraft, changeDraft, draftUpdates } from './lib/rowDraft';
 
 // --- Types for Speech Recognition API ---
 declare global {
@@ -46,7 +47,7 @@ interface InventoryItemRowProps {
 
 const InventoryItemRow: React.FC<InventoryItemRowProps> = ({ item, onDelete, onUpdate, location, highlightLowStock, isSelected, onSelect }) => {
     const [isEditing, setIsEditing] = useState(false);
-    const [editValues, setEditValues] = useState<Omit<InventoryItem, 'id'>>(item);
+    const [editValues, setEditValues] = useState<RowDraft>(() => toDraft(item));
     const [isQuantityConverting, setIsQuantityConverting] = useState(false);
     const [listeningField, setListeningField] = useState<keyof Pick<InventoryItem, 'quantity' | 'price' | 'cost'> | null>(null);
     const recognitionRef = useRef<any>(null);
@@ -55,23 +56,9 @@ const InventoryItemRow: React.FC<InventoryItemRowProps> = ({ item, onDelete, onU
     const [isSuggestingUnits, setIsSuggestingUnits] = useState(false);
 
 
-    const handleFieldChange = useCallback((field: keyof Omit<InventoryItem, 'id'>, value: string) => {
-        const numericFields = ['price', 'cost', 'quantity', 'parLevel', 'previousStock'];
-        if (numericFields.includes(field)) {
-            const cleaned = value.replace(/[^0-9.]/g, '');
-            const parts = cleaned.split('.');
-            if (parts.length > 2) {
-                value = parts[0] + '.' + parts.slice(1).join('');
-            } else {
-                value = cleaned;
-            }
-        }
-    
-        setEditValues(prev => ({
-            ...prev,
-            [field]: (field === 'price' || field === 'cost') ? parseFloat(value) || 0 : value
-        }));
-     }, []);
+    const handleFieldChange = useCallback((field: keyof RowDraft, value: string) => {
+        setEditValues(prev => changeDraft(prev, field, value));
+    }, []);
 
 
     useEffect(() => {
@@ -112,10 +99,7 @@ const InventoryItemRow: React.FC<InventoryItemRowProps> = ({ item, onDelete, onU
             return;
         }
         // We need to call onUpdate for each field to update the parent state.
-        Object.keys(editValues).forEach(keyStr => {
-            const key = keyStr as keyof Omit<InventoryItem, 'id'>;
-            onUpdate(item.id, key, editValues[key]);
-        });
+        draftUpdates(editValues).forEach(([key, value]) => onUpdate(item.id, key, value));
         setIsEditing(false);
     };
 
@@ -321,7 +305,7 @@ const InventoryItemRow: React.FC<InventoryItemRowProps> = ({ item, onDelete, onU
                     {isEditing ? (
                         <button onClick={handleSave} className="p-1.5 rounded-full bg-green-500/20 backdrop-blur-sm border border-green-500/30 hover:bg-green-500/30 text-green-300"><CheckIcon className="w-5 h-5"/></button>
                     ) : (
-                        <button onClick={() => { setIsEditing(true); setEditValues(item); }} className="p-1.5 rounded-full bg-brand-text/5 backdrop-blur-sm border border-brand-text/10 hover:bg-brand-accent/30 text-brand-accent hover:text-white"><PencilIcon className="w-5 h-5"/></button>
+                        <button onClick={() => { setIsEditing(true); setEditValues(toDraft(item)); }} className="p-1.5 rounded-full bg-brand-text/5 backdrop-blur-sm border border-brand-text/10 hover:bg-brand-accent/30 text-brand-accent hover:text-white"><PencilIcon className="w-5 h-5"/></button>
                     )}
                     <button onClick={() => onDelete(item.id)} className="p-1.5 rounded-full bg-red-500/20 backdrop-blur-sm border border-red-500/30 hover:bg-red-500/30 text-red-300">
                         <XIcon className="w-5 h-5" />
