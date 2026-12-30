@@ -1,0 +1,24 @@
+# Deploying Inventory BEAST (Fly.io + Cloudflare)
+
+This app uses one simple architecture:
+- **Backend + Full-Stack Container (Fly.io)**: `server.ts` serves `/api/*` and the built `dist/` SPA on port `3000`.
+- **Edge Frontend + API Proxy (Cloudflare Pages, optional)**: serves static assets from `dist/` and forwards `/api/*` to your Fly.io URL via `functions/api/[[path]].ts`.
+
+## 1. Deploy to Fly.io
+```bash
+fly launch --no-deploy
+fly secrets set GEMINI_API_KEY=your_key_here
+fly deploy
+```
+Health check: `https://<your-app>.fly.dev/api/health`
+
+## 2. Deploy Frontend to Cloudflare Pages (Optional)
+1. Build command: `npm run build`
+2. Output directory: `dist`
+3. Set environment variable in Cloudflare Pages:
+   - `API_ORIGIN=https://<your-app>.fly.dev`
+4. Or deploy via Wrangler:
+```bash
+npx wrangler pages deploy dist
+```
+All browser `/api/*` requests stay same-origin and stream straight through to Fly.io.

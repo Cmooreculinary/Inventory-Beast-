@@ -1,0 +1,12 @@
+{
+  "name": "Inventory BEAST",
+  "description": "A full deck inventory tool that uses AI to compile price lists from food distributors for F&B, Chef managers, or any business. Use voice, text, or images to quickly take inventory, get location-based pricing, and export your data in any format.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
