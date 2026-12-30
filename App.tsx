@@ -21,6 +21,7 @@ import DeepResearch from './components/DeepResearch';
 import SmartSearchModal from './components/SmartSearchModal';
 import { RowDraft, toDraft, changeDraft, draftUpdates, convertDraft } from './lib/rowDraft';
 import { totalCents, formatCents, isBelowPar as isBelowParLevel } from './lib/inventoryMath';
+import { removeFromSelection } from './lib/selection';
 
 // --- Types for Speech Recognition API ---
 declare global {
@@ -522,7 +523,16 @@ export default function App() {
     }
   };
 
-  const handleDeleteItem = (id: string) => setInventory(prev => prev.filter(item => item.id !== id));
+  const handleDeleteItem = (id: string) => {
+    setInventory(prev => prev.filter(item => item.id !== id));
+    setSelectedItems(prev => removeFromSelection(prev, id));
+  };
+  const handleClearAll = () => {
+    if (inventory.length === 0) return;
+    if (!window.confirm('Clear the whole inventory? This cannot be undone.')) return;
+    setInventory([]);
+    setSelectedItems(new Set());
+  };
   const handleUpdateItem = (id: string, field: keyof Omit<InventoryItem, 'id'>, value: string | number) => {
     setInventory(prev => prev.map(item => item.id === id ? { ...item, [field]: value } : item));
   };
@@ -998,7 +1008,7 @@ export default function App() {
             <button onClick={() => handleExport(ExportFormat.JSON)} className={`text-sm font-medium py-1 px-3 ${glassButtonBase} bg-brand-text/5 border-brand-text/10 hover:bg-brand-text/10 text-brand-text`}>JSON</button>
             <button onClick={() => handleExport(ExportFormat.List)} className={`text-sm font-medium py-1 px-3 ${glassButtonBase} bg-brand-text/5 border-brand-text/10 hover:bg-brand-text/10 text-brand-text`}>List</button>
           </div>
-          <button onClick={() => setInventory([])} className={`font-bold py-2 px-4 w-full sm:w-auto ${glassButtonBase} bg-brand-accent border-brand-accent-hover hover:bg-brand-accent-hover text-white`}>Clear All</button>
+          <button onClick={handleClearAll} className={`font-bold py-2 px-4 w-full sm:w-auto ${glassButtonBase} bg-brand-accent border-brand-accent-hover hover:bg-brand-accent-hover text-white`}>Clear All</button>
         </footer>
       </main>
     </div>

@@ -22,3 +22,11 @@ test('printing keeps the report and hides everything around it', () => {
     assert.ok(modal.includes('print-wrapper'));
     assert.ok(modal.includes('REPORT_PRINT_CSS'));
 });
+
+test('Clear All asks first and deleted items leave the selection', () => {
+    assert.ok(app.includes("window.confirm('Clear the whole inventory? This cannot be undone.')"));
+    assert.ok(app.includes('onClick={handleClearAll}'));
+    assert.ok(!app.includes('onClick={() => setInventory([])}'));
+    const deleteItem = app.slice(app.indexOf('const handleDeleteItem'), app.indexOf('const handleClearAll'));
+    assert.ok(deleteItem.includes('removeFromSelection('));
+});
