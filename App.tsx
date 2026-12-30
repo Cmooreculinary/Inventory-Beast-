@@ -995,8 +995,8 @@ export default function App() {
           ) : (
             <div className="flex flex-col items-center justify-center h-full text-center text-brand-text-muted/60">
                 <ClipboardListIcon className="w-24 h-24 mb-4" />
-                <h3 className="text-xl font-semibold text-brand-text font-serif">No inventory items match your filters</h3>
-                <p>Try adjusting your search or filter criteria.</p>
+                <h3 className="text-xl font-semibold text-brand-text font-serif">{inventory.length === 0 ? 'Your inventory is empty' : 'No inventory items match your filters'}</h3>
+                <p>{inventory.length === 0 ? 'Add items to get started.' : 'Try adjusting your search or filter criteria.'}</p>
             </div>
           )}
         </div>

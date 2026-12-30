@@ -37,3 +37,12 @@ test('phone cards are marked when stock is low', () => {
     assert.ok(card.includes('bg-red-900/40'));
     assert.ok(card.includes('bg-brand-surface/60'));
 });
+
+test('an empty list and a filtered-out list say different things', () => {
+    for (const text of [
+        'Your inventory is empty', 'Add items to get started.',
+        'No inventory items match your filters', 'Try adjusting your search or filter criteria.',
+    ]) {
+        assert.ok(app.includes(text), text);
+    }
+});
