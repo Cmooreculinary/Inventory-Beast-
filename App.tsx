@@ -944,7 +944,7 @@ export default function App() {
             {/* Mobile Card View */}
             <div className="lg:hidden flex flex-col gap-4 p-4">
                 {sortedAndFilteredInventory.map(item => (
-                     <div key={item.id} className="bg-brand-surface/60 backdrop-blur-md border border-brand-text/10 rounded-lg p-4 shadow-sm">
+                     <div key={item.id} className={`${highlightLowStock && isBelowParLevel(item.quantity, item.parLevel) ? 'bg-red-900/40 border-l-4 border-l-red-500' : 'bg-brand-surface/60'} backdrop-blur-md border border-brand-text/10 rounded-lg p-4 shadow-sm`}>
                         <div className="flex justify-between items-start mb-2">
                              <div className="flex items-center gap-2">
                                  <input type="checkbox" checked={selectedItems.has(item.id)} onChange={() => handleSelectItem(item.id)} className="form-checkbox h-5 w-5 text-brand-accent bg-brand-surface border-brand-text-muted rounded focus:ring-brand-accent" />

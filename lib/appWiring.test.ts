@@ -30,3 +30,10 @@ test('Clear All asks first and deleted items leave the selection', () => {
     const deleteItem = app.slice(app.indexOf('const handleDeleteItem'), app.indexOf('const handleClearAll'));
     assert.ok(deleteItem.includes('removeFromSelection('));
 });
+
+test('phone cards are marked when stock is low', () => {
+    const card = app.match(/<div key=\{item\.id\} className=\{`(.*)`\}>/)?.[1] ?? '';
+    assert.ok(card.includes('isBelowParLevel(item.quantity, item.parLevel)'));
+    assert.ok(card.includes('bg-red-900/40'));
+    assert.ok(card.includes('bg-brand-surface/60'));
+});
