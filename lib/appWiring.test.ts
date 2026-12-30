@@ -46,3 +46,13 @@ test('an empty list and a filtered-out list say different things', () => {
         assert.ok(app.includes(text), text);
     }
 });
+
+test('the search box may shrink on a narrow screen', () => {
+    const at = app.indexOf("placeholder=\"Search name or '[distributor] all'\"");
+    assert.ok(at > 0);
+    const wrapper = app.slice(0, at).match(/<div className="([^"]*)">\s*<input\s+type="text"\s+$/)?.[1];
+    assert.equal(wrapper, 'relative min-w-0');
+    const classes = app.slice(at).match(/className=\{`([^`]*)`\}/)?.[1].split(' ') ?? [];
+    assert.ok(classes.includes('w-56'));
+    assert.ok(classes.includes('max-w-full'));
+});
