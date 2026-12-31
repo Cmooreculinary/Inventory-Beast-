@@ -70,3 +70,11 @@ test('a conversion is applied with the quantity it was asked for', () => {
     assert.ok(app.includes('convertDraft(editValuesRef.current, asked.quantity, answer, toUnit)'));
     assert.ok(app.includes('convertUnit(editValues.name, asked.quantity, asked.unit, toUnit.trim(), location)'));
 });
+
+test('a click into a number box stays quiet where the browser has no voice input', () => {
+    for (const field of ['quantity', 'cost', 'price']) {
+        assert.equal(app.split(`onClick={() => handleToggleListening('${field}', true)}`).length - 1, 1, field);
+        assert.equal(app.split(`onClick={() => handleToggleListening('${field}')}`).length - 1, 1, field);
+    }
+    assert.ok(app.includes('if (!fromBox) alert("Speech recognition is not supported by your browser.");'));
+});

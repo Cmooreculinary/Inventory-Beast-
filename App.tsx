@@ -143,9 +143,10 @@ const InventoryItemRow: React.FC<InventoryItemRowProps> = ({ item, onDelete, onU
         }
     };
 
-    const handleToggleListening = (field: 'quantity' | 'price' | 'cost') => {
+    const handleToggleListening = (field: 'quantity' | 'price' | 'cost', fromBox = false) => {
         if (!recognitionRef.current) {
-            alert("Speech recognition is not supported by your browser.");
+            // Only the microphone button explains. A click into the box to type must not pop a message.
+            if (!fromBox) alert("Speech recognition is not supported by your browser.");
             return;
         }
         if (listeningField === field) {
@@ -179,7 +180,7 @@ const InventoryItemRow: React.FC<InventoryItemRowProps> = ({ item, onDelete, onU
                             <input 
                                 type="text" 
                                 value={editValues.quantity} 
-                                onClick={() => handleToggleListening('quantity')}
+                                onClick={() => handleToggleListening('quantity', true)}
                                 onChange={e => handleFieldChange('quantity', e.target.value)} 
                                 className={`${commonInputClass} w-24 pr-8 cursor-pointer`} 
                                 placeholder="Click to speak" 
@@ -257,7 +258,7 @@ const InventoryItemRow: React.FC<InventoryItemRowProps> = ({ item, onDelete, onU
                             <input 
                                 type="text" 
                                 value={editValues.cost} 
-                                onClick={() => handleToggleListening('cost')} 
+                                onClick={() => handleToggleListening('cost', true)} 
                                 onChange={e => handleFieldChange('cost', e.target.value)} 
                                 className={`${commonInputClass} w-24 pr-8 cursor-pointer`} 
                                 placeholder="Click to speak" 
@@ -279,7 +280,7 @@ const InventoryItemRow: React.FC<InventoryItemRowProps> = ({ item, onDelete, onU
                             <input 
                                 type="text" 
                                 value={editValues.price} 
-                                onClick={() => handleToggleListening('price')} 
+                                onClick={() => handleToggleListening('price', true)} 
                                 onChange={e => handleFieldChange('price', e.target.value)} 
                                 className={`${commonInputClass} w-24 pr-8 cursor-pointer`} 
                                 placeholder="Click to speak" 
