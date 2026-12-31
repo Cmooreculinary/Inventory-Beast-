@@ -19,6 +19,10 @@ test('printing keeps the report and hides everything around it', () => {
     assert.ok(!REPORT_PRINT_CSS.includes('body > *:not(.print-container)'));
     assert.ok(REPORT_PRINT_CSS.includes('#root > div > *:not(.print-wrapper)'));
     assert.ok(REPORT_PRINT_CSS.includes('.print-container .no-print'));
+    // The report takes the full paper width, also on a wide (landscape) page.
+    assert.match(REPORT_PRINT_CSS, /\.print-wrapper \{[^}]*width: 100% !important;/);
+    // A long report must run on to the next page instead of being cut off.
+    assert.match(REPORT_PRINT_CSS, /max-height: none !important; overflow: visible !important;/);
     assert.ok(modal.includes('print-wrapper'));
     assert.ok(modal.includes('REPORT_PRINT_CSS'));
 });
