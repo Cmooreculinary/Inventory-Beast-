@@ -13,8 +13,9 @@ const WRONG_CODE_WINDOW_MS = 15 * 60_000;
 
 // Requests that cost far more than a normal one use up more of the allowance.
 const HEAVY_ROUTES: Record<string, number> = {
-  '/api/research/start': 20,
-  '/api/creative/video': 20,
+  '/api/research/start': 100,
+  '/api/creative/video': 100,
+  '/api/creative/image': 10,
 };
 
 function sign(code: string): string {

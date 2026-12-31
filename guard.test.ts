@@ -55,7 +55,7 @@ test('guessing is stopped after 10 wrong codes', async (t) => {
 });
 
 test('the daily AI limit holds, and research and video use more of it', async (t) => {
-  const { call, enter } = await start(t, { ACCESS_CODE: CODE, DAILY_AI_LIMIT: '22' });
+  const { call, enter } = await start(t, { ACCESS_CODE: CODE, DAILY_AI_LIMIT: '102' });
   const cookie = (await enter(CODE)).headers.get('set-cookie')!.split(';')[0];
   const post = async (path: string) => (await call(path, { method: 'POST', headers: { cookie } })).status;
   assert.equal(await post('/api/research/start'), 200);
