@@ -51,14 +51,16 @@ test('an empty list and a filtered-out list say different things', () => {
     }
 });
 
-test('the search box may shrink on a narrow screen', () => {
+test('the search box may shrink on a narrow screen, and only there', () => {
     const at = app.indexOf("placeholder=\"Search name or '[distributor] all'\"");
     assert.ok(at > 0);
     const wrapper = app.slice(0, at).match(/<div className="([^"]*)">\s*<input\s+type="text"\s+$/)?.[1];
-    assert.equal(wrapper, 'relative min-w-0');
+    // "max-sm:" limits both rules to screens under 640 px, so tablets and desktops keep the old layout exactly.
+    assert.equal(wrapper, 'relative max-sm:min-w-0');
     const classes = app.slice(at).match(/className=\{`([^`]*)`\}/)?.[1].split(' ') ?? [];
     assert.ok(classes.includes('w-56'));
-    assert.ok(classes.includes('max-w-full'));
+    assert.ok(classes.includes('max-sm:max-w-full'));
+    assert.ok(!classes.includes('max-w-full'));
 });
 
 test('the business location is remembered', () => {

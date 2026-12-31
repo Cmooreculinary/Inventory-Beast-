@@ -913,13 +913,13 @@ export default function App() {
                     Edit ({selectedItems.size})
                 </button>
             )}
-            <div className="relative min-w-0">
+            <div className="relative max-sm:min-w-0">
                 <input 
                     type="text" 
                     placeholder="Search name or '[distributor] all'"
                     value={searchTerm}
                     onChange={handleSearchChange}
-                    className={`w-56 max-w-full text-sm px-3 py-1.5 pr-8 ${glassInputBase}`}
+                    className={`w-56 max-sm:max-w-full text-sm px-3 py-1.5 pr-8 ${glassInputBase}`}
                 />
                 {searchTerm && (
                     <button onClick={() => setSearchTerm('')} className="absolute inset-y-0 right-0 flex items-center pr-2 text-brand-text-muted hover:text-brand-text">
