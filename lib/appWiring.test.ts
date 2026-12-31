@@ -65,3 +65,8 @@ test('the business location is remembered', () => {
 test('exports no longer call the server', () => {
     assert.ok(!read('../services/geminiService.ts').includes('/api/inventory/export'));
 });
+
+test('a conversion is applied with the quantity it was asked for', () => {
+    assert.ok(app.includes('convertDraft(editValuesRef.current, asked.quantity, answer, toUnit)'));
+    assert.ok(app.includes('convertUnit(editValues.name, asked.quantity, asked.unit, toUnit.trim(), location)'));
+});
