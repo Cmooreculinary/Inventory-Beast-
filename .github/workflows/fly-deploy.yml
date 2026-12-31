@@ -1,0 +1,75 @@
+name: Publish Inventory Beast
+
+# Manual only: Actions -> "Publish Inventory Beast" -> Run workflow.
+# Repository secrets: FLY_API_TOKEN (blue-collar-appz org), GEMINI_API_KEY, ACCESS_CODE (8+ characters).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fly-deploy
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      APP: inventory-beast
+      ORG: blue-collar-appz
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Check the three secrets are set
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ACCESS_CODE: ${{ secrets.ACCESS_CODE }}
+        run: |
+          ok=1
+          for name in FLY_API_TOKEN GEMINI_API_KEY ACCESS_CODE; do
+            if [ -z "${!name}" ]; then echo "::error::Add the repository secret $name."; ok=0; fi
+          done
+          if [ -n "$ACCESS_CODE" ] && [ "${#ACCESS_CODE}" -lt 8 ]; then
+            echo "::error::ACCESS_CODE needs at least 8 characters."; ok=0
+          fi
+          [ "$ok" = 1 ]
+
+      - name: Tests and build
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npx tsc --noEmit
+          npm run build
+
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # v1.6
+        with:
+          version: 0.4.119
+
+      - name: Create the app if it does not exist
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl status --app "$APP" >/dev/null 2>&1 || flyctl apps create "$APP" --org "$ORG"
+
+      - name: Save the key and the access code on Fly
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ACCESS_CODE: ${{ secrets.ACCESS_CODE }}
+        run: printf 'GEMINI_API_KEY=%s\nACCESS_CODE=%s\n' "$GEMINI_API_KEY" "$ACCESS_CODE" | flyctl secrets import --stage --app "$APP" >/dev/null
+
+      - name: Publish (one machine)
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl deploy --app "$APP" --remote-only --ha=false --wait-timeout 5m
+
+      - name: Check the live app
+        run: |
+          curl -fsS --retry 12 --retry-delay 5 --retry-all-errors "https://$APP.fly.dev/api/health"
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "https://$APP.fly.dev/api/summary")
+          echo " / AI without the access code -> $code"
+          [ "$code" = 401 ]

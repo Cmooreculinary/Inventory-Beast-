@@ -12,6 +12,6 @@ ENV PORT=3000
 COPY package*.json ./
 RUN npm ci --omit=dev
 COPY --from=builder /app/dist ./dist
-COPY server.ts ./server.ts
+COPY server.ts guard.ts ./
 EXPOSE 3000
 CMD ["node", "server.ts"]
