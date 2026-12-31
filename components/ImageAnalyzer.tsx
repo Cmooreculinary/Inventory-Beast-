@@ -1,9 +1,9 @@
 import React, { useState, useRef } from 'react';
-import { analyzeImage } from '../services/geminiService';
+import { analyzeImage } from '../services/aiService';
 import { PhotoIcon, XIcon } from './icons';
 import Loader from './Loader';
 
-const ImageAnalyzer: React.FC<{ selectedLLM: string }> = ({ selectedLLM }) => {
+const ImageAnalyzer: React.FC = () => {
     const [prompt, setPrompt] = useState('');
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [imagePreview, setImagePreview] = useState<string | null>(null);
@@ -43,7 +43,7 @@ const ImageAnalyzer: React.FC<{ selectedLLM: string }> = ({ selectedLLM }) => {
         setIsLoading(true);
         setResult(null);
         try {
-            const analysisResult = await analyzeImage(imageFile, prompt, selectedLLM);
+            const analysisResult = await analyzeImage(imageFile, prompt);
             setResult(analysisResult);
         } catch (err) {
             setError(err instanceof Error ? err.message : 'An unknown error occurred.');

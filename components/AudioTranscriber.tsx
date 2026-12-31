@@ -1,9 +1,9 @@
 import React, { useState, useRef } from 'react';
-import { transcribeAudio } from '../services/geminiService';
+import { transcribeAudio } from '../services/aiService';
 import { MusicalNoteIcon, XIcon } from './icons';
 import Loader from './Loader';
 
-const AudioTranscriber: React.FC<{ selectedLLM: string }> = ({ selectedLLM }) => {
+const AudioTranscriber: React.FC = () => {
     const [audioFile, setAudioFile] = useState<File | null>(null);
     const [audioPreview, setAudioPreview] = useState<string | null>(null);
     const [result, setResult] = useState<string | null>(null);
@@ -38,7 +38,7 @@ const AudioTranscriber: React.FC<{ selectedLLM: string }> = ({ selectedLLM }) =>
         setIsLoading(true);
         setResult(null);
         try {
-            const transcription = await transcribeAudio(audioFile, selectedLLM);
+            const transcription = await transcribeAudio(audioFile);
             setResult(transcription);
         } catch (err) {
             setError(err instanceof Error ? err.message : 'An unknown error occurred.');

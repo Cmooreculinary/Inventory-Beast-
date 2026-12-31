@@ -1,23 +1,19 @@
 
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { InventoryItem, InputMode, ExportFormat } from './types';
-import { processTextInventory, processImageInventory, formatInventoryForExport, processInvoiceImage, convertUnit, getUnitSuggestions } from './services/geminiService';
+import { processTextInventory, processImageInventory, formatInventoryForExport, processInvoiceImage, convertUnit, getUnitSuggestions } from './services/aiService';
 import { CameraIcon, MicrophoneIcon, XIcon, PencilIcon, CheckIcon, DocumentTextIcon, ClipboardListIcon, BotIcon, WandSparklesIcon, FilterIcon, VideoCameraIcon, MusicalNoteIcon, PhotoIcon, ChartBarIcon, DocumentArrowUpIcon, ArrowUpIcon, ArrowDownIcon, InformationCircleIcon, SparklesIcon, RocketLaunchIcon, BellIcon, ArrowPathIcon, SunIcon, MoonIcon } from './components/icons';
 import Loader from './components/Loader';
 import Modal from './components/Modal';
 import AIAssistant from './components/AIAssistant';
-import VideoAnalyzer from './components/VideoAnalyzer';
 import AudioTranscriber from './components/AudioTranscriber';
 import ImageAnalyzer from './components/ImageAnalyzer';
 import InventoryAnalytics from './components/InventoryAnalytics';
-import ImageGenerator from './components/ImageGenerator';
 import Roadmap from './components/Roadmap';
-import AppSummary from './components/AppSummary';
 import DistributorReportModal from './components/DistributorReportModal';
 import WelcomePage from './components/WelcomePage';
 import BulkEditModal, { BulkUpdateData } from './components/BulkEditModal';
 import DocumentAnalyzer from './components/DocumentAnalyzer';
-import DeepResearch from './components/DeepResearch';
 import SmartSearchModal from './components/SmartSearchModal';
 import { toDraft, changeDraft, draftUpdates, convertDraft, type RowDraft } from './lib/rowDraft';
 import { totalCents, formatCents, isBelowPar as isBelowParLevel } from './lib/inventoryMath';
@@ -392,7 +388,7 @@ export default function App() {
   }, [location]);
   const [inputMode, setInputMode] = useState<InputMode>(InputMode.Text);
   const [leftPanelTab, setLeftPanelTab] = useState<'add' | 'tools'>('add');
-  const [selectedTool, setSelectedTool] = useState<'inventoryAnalytics' | 'docAnalyze' | 'deepResearch' | 'imageAnalyze' | 'videoAnalyze' | 'audioTranscribe' | 'imageGenerator' | 'roadmap' | 'appSummary'>('inventoryAnalytics');
+  const [selectedTool, setSelectedTool] = useState<'inventoryAnalytics' | 'docAnalyze' | 'imageAnalyze' | 'audioTranscribe' | 'roadmap'>('inventoryAnalytics');
   const [textInput, setTextInput] = useState<string>('');
   const [inputFile, setInputFile] = useState<File | null>(null);
   const [filePreview, setFilePreview] = useState<{ type: 'image' | 'pdf', content: string } | null>(null);
@@ -403,7 +399,6 @@ export default function App() {
   const [isRecording, setIsRecording] = useState<boolean>(false);
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [isSmartSearchOpen, setIsSmartSearchOpen] = useState(false);
-  const [selectedLLM, setSelectedLLM] = useState<'gemini-3.5-flash-lite' | 'gemini-helium' | 'gemini-4-neon' | 'gemini-4-carbon'>('gemini-helium');
   
   // Filtering and Reporting states
   const [searchTerm, setSearchTerm] = useState('');
@@ -506,13 +501,13 @@ export default function App() {
         let newItems: any[] = [];
         if (inputMode === InputMode.Text && textInput.trim()) {
             setLoadingMessage('Parsing your list...');
-            newItems = await processTextInventory(textInput, location, selectedLLM);
+            newItems = await processTextInventory(textInput, location);
         } else if (inputMode === InputMode.Image && inputFile) {
             setLoadingMessage('Analyzing your image...');
-            newItems = await processImageInventory(inputFile, location, selectedLLM);
+            newItems = await processImageInventory(inputFile, location);
         } else if (inputMode === InputMode.Invoice && inputFile) {
             setLoadingMessage('Processing invoice...');
-            const invoiceData = await processInvoiceImage(inputFile, selectedLLM);
+            const invoiceData = await processInvoiceImage(inputFile);
             newItems = (Array.isArray(invoiceData?.items) ? invoiceData.items : []).map(item => ({ ...item, distributor: invoiceData.distributorName, supplier: invoiceData.distributorName }));
         }
         if (!Array.isArray(newItems)) newItems = [];
@@ -742,7 +737,7 @@ export default function App() {
       {isBulkEditOpen && <BulkEditModal itemCount={selectedItems.size} onClose={() => setIsBulkEditOpen(false)} onUpdate={handleBulkUpdate} />}
       {isSmartSearchOpen && <SmartSearchModal inventory={inventory} onClose={() => setIsSmartSearchOpen(false)} />}
       
-      <AIAssistant isOpen={isAssistantOpen} onClose={() => setIsAssistantOpen(false)} selectedLLM={selectedLLM} />
+      <AIAssistant isOpen={isAssistantOpen} onClose={() => setIsAssistantOpen(false)} />
       
       {/* --- Floating AI Assistant Button --- */}
       {!isAssistantOpen && (
@@ -773,19 +768,6 @@ export default function App() {
           </button>
         </header>
         
-        <div className="mb-4 p-2 bg-black/20 rounded-lg flex items-center justify-between">
-            <label className="text-sm font-medium text-brand-text-muted flex items-center gap-2">
-                <SparklesIcon className="w-4 h-4 text-brand-accent"/>
-                <span>AI Model</span>
-            </label>
-            <div className={`flex p-1 bg-brand-bg rounded-md ${glassButtonBase} border-brand-text/10 gap-0.5`}>
-                <button onClick={() => setSelectedLLM('gemini-3.5-flash-lite')} className={`px-2 py-1 text-[10px] font-semibold rounded-md transition-colors ${selectedLLM === 'gemini-3.5-flash-lite' ? 'bg-brand-accent text-white' : 'text-brand-text-muted hover:bg-brand-text/10'}`} title="Fast">Lite</button>
-                <button onClick={() => setSelectedLLM('gemini-helium')} className={`px-2 py-1 text-[10px] font-semibold rounded-md transition-colors ${selectedLLM === 'gemini-helium' ? 'bg-brand-accent text-white' : 'text-brand-text-muted hover:bg-brand-text/10'}`} title="General">Helium</button>
-                <button onClick={() => setSelectedLLM('gemini-4-neon')} className={`px-2 py-1 text-[10px] font-semibold rounded-md transition-colors ${selectedLLM === 'gemini-4-neon' ? 'bg-brand-accent text-white' : 'text-brand-text-muted hover:bg-brand-text/10'}`} title="Complex">Neon</button>
-                <button onClick={() => setSelectedLLM('gemini-4-carbon')} className={`px-2 py-1 text-[10px] font-semibold rounded-md transition-colors ${selectedLLM === 'gemini-4-carbon' ? 'bg-brand-accent text-white' : 'text-brand-text-muted hover:bg-brand-text/10'}`} title="Deep Reasoning">Carbon</button>
-            </div>
-        </div>
-
         {error && (
             <div className="bg-red-900/50 border border-red-500 text-red-200 p-3 rounded-lg mb-4 text-sm flex justify-between items-center">
                 <span>{error}</span>
@@ -852,26 +834,18 @@ export default function App() {
                 <div className="flex flex-col gap-2 mb-4">
                     <ToolButton active={selectedTool === 'inventoryAnalytics'} onClick={() => setSelectedTool('inventoryAnalytics')}><ChartBarIcon className="w-5 h-5"/> Inventory Analytics</ToolButton>
                     <ToolButton active={selectedTool === 'docAnalyze'} onClick={() => setSelectedTool('docAnalyze')}><DocumentTextIcon className="w-5 h-5"/> Docs &amp; Files</ToolButton>
-                    <ToolButton active={selectedTool === 'deepResearch'} onClick={() => setSelectedTool('deepResearch')}><SparklesIcon className="w-5 h-5"/> Deep Research</ToolButton>
                     <ToolButton active={selectedTool === 'imageAnalyze'} onClick={() => setSelectedTool('imageAnalyze')}><PhotoIcon className="w-5 h-5"/> Image Analysis</ToolButton>
-                    <ToolButton active={selectedTool === 'videoAnalyze'} onClick={() => setSelectedTool('videoAnalyze')}><VideoCameraIcon className="w-5 h-5"/> Video Analysis</ToolButton>
                     <ToolButton active={selectedTool === 'audioTranscribe'} onClick={() => setSelectedTool('audioTranscribe')}><MusicalNoteIcon className="w-5 h-5"/> Audio Transcription</ToolButton>
-                    <ToolButton active={selectedTool === 'imageGenerator'} onClick={() => setSelectedTool('imageGenerator')}><SparklesIcon className="w-5 h-5"/> Image Generation</ToolButton>
                     <ToolButton active={selectedTool === 'roadmap'} onClick={() => setSelectedTool('roadmap')}><RocketLaunchIcon className="w-5 h-5"/> Future Roadmap</ToolButton>
-                    <ToolButton active={selectedTool === 'appSummary'} onClick={() => setSelectedTool('appSummary')}><InformationCircleIcon className="w-5 h-5"/> Product Specs</ToolButton>
                 </div>
                 <div className="flex-grow min-h-0">
                     {
                         {
-                            'inventoryAnalytics': <InventoryAnalytics inventory={inventory} selectedLLM={selectedLLM} />,
+                            'inventoryAnalytics': <InventoryAnalytics inventory={inventory} />,
                             'docAnalyze': <DocumentAnalyzer />,
-                            'deepResearch': <DeepResearch />,
-                            'imageAnalyze': <ImageAnalyzer selectedLLM={selectedLLM} />,
-                            'videoAnalyze': <VideoAnalyzer selectedLLM={selectedLLM} />,
-                            'audioTranscribe': <AudioTranscriber selectedLLM={selectedLLM} />,
-                            'imageGenerator': <ImageGenerator />,
+                            'imageAnalyze': <ImageAnalyzer />,
+                            'audioTranscribe': <AudioTranscriber />,
                             'roadmap': <Roadmap />,
-                            'appSummary': <AppSummary selectedLLM={selectedLLM} />,
                         }[selectedTool]
                     }
                 </div>

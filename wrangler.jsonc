@@ -1,5 +1,9 @@
 {
   "name": "inventory-beast",
-  "compatibility_date": "2026-01-01",
-  "pages_build_output_dir": "dist"
+  "compatibility_date": "2026-10-01",
+  "pages_build_output_dir": "dist",
+  "ai": { "binding": "AI" },
+  // The one table comes from server/schema.sql.
+  "d1_databases": [{ "binding": "DB", "database_name": "inventory-beast", "database_id": "54be7696-30d9-46f3-8717-a75671a8f8d4" }]
+  // ACCESS_CODE is a secret on the Pages project. The app stays closed until it is set.
 }

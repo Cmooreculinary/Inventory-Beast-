@@ -1,15 +1,14 @@
 import React, { useState } from 'react';
-import { analyzeInventory } from '../services/geminiService';
+import { analyzeInventory } from '../services/aiService';
 import { ChartBarIcon, XIcon, ClipboardListIcon } from './icons';
 import Loader from './Loader';
 import { InventoryItem } from '../types';
 
 interface InventoryAnalyticsProps {
     inventory: InventoryItem[];
-    selectedLLM: string;
 }
 
-const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({ inventory, selectedLLM }) => {
+const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({ inventory }) => {
     const [result, setResult] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -23,7 +22,7 @@ const InventoryAnalytics: React.FC<InventoryAnalyticsProps> = ({ inventory, sele
         setIsLoading(true);
         setResult(null);
         try {
-            const analysisResult = await analyzeInventory(inventory, selectedLLM);
+            const analysisResult = await analyzeInventory(inventory);
             setResult(analysisResult);
         } catch (err) {
             setError(err instanceof Error ? err.message : 'An unknown error occurred.');
