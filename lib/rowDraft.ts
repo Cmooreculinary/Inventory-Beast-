@@ -1,6 +1,8 @@
 // The text the table's edit row holds while an item is being edited.
 import type { InventoryItem } from '../types';
-import { cleanNumberText, moneyFromText, parseConvertedQuantity, perUnitAfterConversion } from './inventoryMath.ts';
+import {
+    cleanNumberText, moneyFromText, parseConvertedQuantity, perUnitAfterConversion, levelAfterConversion, plainText,
+} from './inventoryMath.ts';
 
 export type RowDraft = Omit<InventoryItem, 'id' | 'price' | 'cost'> & { price: string; cost: string };
 
@@ -39,13 +41,30 @@ export function draftUpdates(draft: RowDraft): Array<[keyof Omit<InventoryItem, 
     ];
 }
 
-/** The draft in the new unit, or null when the conversion cannot keep the line's value. */
-export function convertDraft(draft: RowDraft, answer: string | number | null | undefined, toUnit: string): RowDraft | null {
+/**
+ * The draft in the new unit, or null when the conversion cannot keep the line's value.
+ * fromQuantity is the quantity the conversion was asked for; cost, price, par level and
+ * previous stock all move by the same ratio as that quantity did.
+ */
+export function convertDraft(
+    draft: RowDraft,
+    fromQuantity: string,
+    answer: string | number | null | undefined,
+    toUnit: string,
+): RowDraft | null {
     const unit = toUnit.trim();
     const newQty = parseConvertedQuantity(answer);
     if (!unit || newQty === null) return null;
-    const cost = perUnitAfterConversion(moneyFromText(draft.cost), draft.quantity, newQty);
-    const price = perUnitAfterConversion(moneyFromText(draft.price), draft.quantity, newQty);
+    const cost = perUnitAfterConversion(moneyFromText(draft.cost), fromQuantity, newQty);
+    const price = perUnitAfterConversion(moneyFromText(draft.price), fromQuantity, newQty);
     if (cost === null || price === null) return null;
-    return { ...draft, quantity: String(newQty), unit, cost: String(cost), price: String(price) };
+    return {
+        ...draft,
+        quantity: plainText(newQty),
+        unit,
+        cost: plainText(cost),
+        price: plainText(price),
+        parLevel: levelAfterConversion(draft.parLevel, fromQuantity, newQty),
+        previousStock: levelAfterConversion(draft.previousStock, fromQuantity, newQty),
+    };
 }

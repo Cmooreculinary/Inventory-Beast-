@@ -102,7 +102,7 @@ export function perUnitAfterConversion(perUnit: number, oldQuantity: Quantity, n
     const target = lineCents(perUnit, old);
     const raw = perUnit * old / newQuantity;
     const intDigits = String(Math.floor(newQuantity)).length;
-    // Use as few decimals as will still give the same line value.
+    // Start with enough decimals to stay close to the true ratio; add more only to land on the same cents.
     for (let d = Math.min(15, 4 + intDigits); d <= 15; d++) {
         const c = Number(raw.toFixed(d));
         const step = 10 ** -d;
@@ -111,4 +111,32 @@ export function perUnitAfterConversion(perUnit: number, oldQuantity: Quantity, n
         }
     }
     return raw;
+}
+
+/** A number as plain decimal text, never in the "1e-7" form, so it can sit in an edit box. */
+export function plainText(n: number): string {
+    const text = String(n);
+    return /e/i.test(text) ? n.toFixed(15).replace(/\.?0+$/, '') : text;
+}
+
+/**
+ * A par level or stock count moved into the new unit by the same ratio as the quantity,
+ * so an item that was below (or at, or above) its level stays that way.
+ * Text that is not a plain positive number is returned as it was.
+ */
+export function levelAfterConversion(level: Quantity, oldQuantity: Quantity, newQuantity: number): string {
+    const unchanged = level === null || level === undefined ? '' : String(level);
+    const value = parseConvertedQuantity(typeof level === 'number' ? level : unchanged);
+    const old = readNumber(oldQuantity);
+    if (value === null || old === null || old <= 0) return unchanged;
+    if (!Number.isFinite(newQuantity) || newQuantity <= 0) return unchanged;
+
+    const side = Math.sign(value - old);
+    if (side === 0) return plainText(newQuantity);
+    const raw = value * newQuantity / old;
+    for (let d = 4; d <= 15; d++) {
+        const candidate = Number(raw.toFixed(d));
+        if (candidate > 0 && Math.sign(candidate - newQuantity) === side) return plainText(candidate);
+    }
+    return plainText(raw);
 }

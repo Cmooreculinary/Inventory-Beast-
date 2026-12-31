@@ -19,7 +19,7 @@ import BulkEditModal, { BulkUpdateData } from './components/BulkEditModal';
 import DocumentAnalyzer from './components/DocumentAnalyzer';
 import DeepResearch from './components/DeepResearch';
 import SmartSearchModal from './components/SmartSearchModal';
-import { RowDraft, toDraft, changeDraft, draftUpdates, convertDraft } from './lib/rowDraft';
+import { toDraft, changeDraft, draftUpdates, convertDraft, type RowDraft } from './lib/rowDraft';
 import { totalCents, formatCents, isBelowPar as isBelowParLevel } from './lib/inventoryMath';
 import { removeFromSelection } from './lib/selection';
 
@@ -112,11 +112,13 @@ const InventoryItemRow: React.FC<InventoryItemRowProps> = ({ item, onDelete, onU
         const toUnit = prompt(`Convert "${editValues.quantity} ${editValues.unit}" of "${editValues.name}" to which unit? (e.g., kg, lbs, case)`);
         if (toUnit && toUnit.trim() !== '') {
             setIsQuantityConverting(true);
+            // The answer belongs to the quantity and unit as they were when it was asked for.
+            const asked = { quantity: editValues.quantity, unit: editValues.unit };
             try {
-                const answer = await convertUnit(editValues.name, editValues.quantity, editValues.unit, toUnit.trim(), location);
-                const next = convertDraft(editValuesRef.current, answer, toUnit);
+                const answer = await convertUnit(editValues.name, asked.quantity, asked.unit, toUnit.trim(), location);
+                const next = convertDraft(editValuesRef.current, asked.quantity, answer, toUnit);
                 if (!next) {
-                    alert(`Cannot convert "${editValuesRef.current.unit}" to "${toUnit.trim()}" for this item.`);
+                    alert(`Cannot convert "${asked.unit}" to "${toUnit.trim()}" for this item.`);
                 } else {
                     setEditValues(next);
                 }

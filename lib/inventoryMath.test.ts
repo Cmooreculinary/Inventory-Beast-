@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
     readNumber, lineCents, totalCents, formatCents, isBelowPar, cleanNumberText,
-    moneyFromText, parseConvertedQuantity, perUnitAfterConversion,
+    moneyFromText, parseConvertedQuantity, perUnitAfterConversion, levelAfterConversion, plainText,
 } from './inventoryMath.ts';
 
 const reference = JSON.parse(fs.readFileSync(new URL('./moneyCases.json', import.meta.url), 'utf8'));
@@ -127,4 +127,66 @@ test('5000 generated conversions keep the line value to the cent', () => {
         assert.equal(lineCents(r, newQty), lineCents(perUnit, oldQty), JSON.stringify({ perUnit, oldQty, newQty, r }));
         checked++;
     }
+});
+
+test('numbers are written as plain digits', () => {
+    assert.equal(plainText(18.1437), '18.1437');
+    assert.equal(plainText(120), '120');
+    assert.equal(plainText(5e-7), '0.0000005');
+    assert.equal(plainText(1.5e-9), '0.0000000015');
+});
+
+test('a level moves into the new unit by the same ratio as the quantity', () => {
+    assert.equal(levelAfterConversion('25', '40', 18.1437), '11.3398'); // 25 x 18.1437 / 40 = 11.3398125
+    assert.equal(levelAfterConversion('30', '40', 18.1437), '13.6078'); // 13.607775
+    // 20 x 18.1437 / 40 is exactly 9.07185, half way between two 4-decimal numbers: either neighbour is right.
+    assert.ok(Math.abs(Number(levelAfterConversion('20', '40', 18.1437)) - 9.07185) <= 0.000051);
+    assert.equal(levelAfterConversion('5', '10', 240), '120');          // 10 cases -> 240 each
+    assert.equal(levelAfterConversion('1,000', '500', 250), '500');
+    assert.equal(levelAfterConversion('40', '40', 18.1437), '18.1437'); // at par stays at par
+    assert.equal(levelAfterConversion(25, '40', 18.1437), '11.3398');
+});
+
+test('a level that is not a plain positive number is left alone', () => {
+    for (const text of ['', '0', '2 cases', 'abc', '-3']) {
+        assert.equal(levelAfterConversion(text, '40', 18.1437), text, text);
+    }
+    assert.equal(levelAfterConversion(null, '40', 18.1437), '');
+    assert.equal(levelAfterConversion('20', '0', 18.1437), '20');
+    assert.equal(levelAfterConversion('20', 'abc', 18.1437), '20');
+    assert.equal(levelAfterConversion('20', '40', 0), '20');
+});
+
+test('5000 generated conversions never change whether an item is below its par level', () => {
+    let seed = 2468;
+    const next = (limit: number) => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return Math.floor((seed / 0x100000000) * limit);
+    };
+    const amount = () => {
+        const places = next(3);
+        const whole = next(3000);
+        const n = places === 0 ? whole : Number((whole + next(10 ** places) / 10 ** places).toFixed(places));
+        return n === 0 ? 1 : n;
+    };
+    const factors = [2.20462, 0.453592, 12, 1 / 12, 28.3495, 0.035274, 3.78541, 24, 1 / 24, 1000, 0.001];
+    let checked = 0, low = 0, level = 0;
+    while (checked < 5000) {
+        const oldQty = amount();
+        // One case in five sits exactly at par, one in five just a hair either side of it.
+        const kind = next(5);
+        const par = kind === 0 ? oldQty : kind === 1 ? Number((oldQty + (next(2) ? 0.01 : -0.01)).toFixed(2)) : amount();
+        if (par <= 0) continue;
+        const newQty = Number((oldQty * factors[next(factors.length)]).toFixed(4));
+        if (newQty === 0) continue;
+        const before = isBelowPar(String(oldQty), String(par));
+        const moved = levelAfterConversion(String(par), String(oldQty), newQty);
+        assert.equal(isBelowPar(plainText(newQty), moved), before, JSON.stringify({ oldQty, par, newQty, moved }));
+        if (before) low++;
+        if (par === oldQty) level++;
+        checked++;
+    }
+    // The generator must really cover all three situations.
+    assert.ok(low > 1000 && low < 4000, `below par in ${low} cases`);
+    assert.ok(level > 500, `exactly at par in ${level} cases`);
 });
