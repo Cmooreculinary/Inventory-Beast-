@@ -10,11 +10,6 @@ const WelcomePage: React.FC<WelcomePageProps> = ({ onEnter }) => {
     return (
         <div className="fixed inset-0 bg-brand-bg/90 backdrop-blur-md z-[100] flex items-center justify-center p-4 font-sans text-brand-text relative">
             <div className="absolute top-4 left-4 flex flex-col items-start gap-2">
-                <img 
-                    src="https://upload.wikimedia.org/wikipedia/commons/6/69/US_Foods_logo.svg" 
-                    alt="US Foods Logo" 
-                    className="h-12 w-auto object-contain bg-white/90 rounded p-1"
-                />
                 <span className="bg-brand-blue text-white text-xs font-bold px-3 py-1 rounded-md shadow-lg">
                     BETA
                 </span>
