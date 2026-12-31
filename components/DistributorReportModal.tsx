@@ -2,6 +2,8 @@
 import React from 'react';
 import { InventoryItem } from '../types';
 import { XIcon } from './icons';
+import { lineCents, formatCents } from '../lib/inventoryMath';
+import { REPORT_PRINT_CSS } from '../lib/printStyles';
 
 interface DistributorReportModalProps {
     reportData: {
@@ -22,36 +24,8 @@ const DistributorReportModal: React.FC<DistributorReportModalProps> = ({ reportD
     });
 
     return (
-        <div className="fixed inset-0 bg-black bg-opacity-60 backdrop-blur-sm flex items-center justify-center z-[60] p-4 print:p-0 print:bg-white">
-            <style>
-                {`
-                    @media print {
-                        body > *:not(.print-container) {
-                            display: none;
-                        }
-                        .print-container, .print-container > div {
-                            display: block !important;
-                            position: absolute;
-                            left: 0;
-                            top: 0;
-                            width: 100%;
-                            height: 100%;
-                            color: black;
-                            background: white;
-                            border: none;
-                            box-shadow: none;
-                            max-height: none;
-                        }
-                        .no-print {
-                            display: none;
-                        }
-                        .print-only-text-black, .print-only-text-black * {
-                            color: black !important;
-                            background: white !important;
-                        }
-                    }
-                `}
-            </style>
+        <div className="fixed inset-0 bg-black bg-opacity-60 backdrop-blur-sm flex items-center justify-center z-[60] p-4 print:p-0 print:bg-white print-wrapper">
+            <style>{REPORT_PRINT_CSS}</style>
             <div className="bg-brand-surface/90 backdrop-blur-xl border border-brand-text/10 rounded-lg shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col print-container">
                 {/* Header */}
                 <div className="flex justify-between items-center p-4 border-b border-brand-text-muted/20 no-print">
@@ -85,7 +59,7 @@ const DistributorReportModal: React.FC<DistributorReportModalProps> = ({ reportD
                                     <td className="p-2 text-center">{item.quantity}</td>
                                     <td className="p-2">{item.unit}</td>
                                     <td className="p-2 text-right">${item.price.toFixed(2)}</td>
-                                    <td className="p-2 text-right font-semibold">${(item.price * (parseFloat(item.quantity) || 0)).toFixed(2)}</td>
+                                    <td className="p-2 text-right font-semibold">${formatCents(lineCents(item.price, item.quantity))}</td>
                                 </tr>
                             ))}
                         </tbody>

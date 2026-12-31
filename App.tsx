@@ -19,6 +19,10 @@ import BulkEditModal, { BulkUpdateData } from './components/BulkEditModal';
 import DocumentAnalyzer from './components/DocumentAnalyzer';
 import DeepResearch from './components/DeepResearch';
 import SmartSearchModal from './components/SmartSearchModal';
+import { toDraft, changeDraft, draftUpdates, convertDraft, type RowDraft } from './lib/rowDraft';
+import { totalCents, formatCents, isBelowPar as isBelowParLevel } from './lib/inventoryMath';
+import { removeFromSelection } from './lib/selection';
+import { addNotice } from './lib/newItems';
 
 // --- Types for Speech Recognition API ---
 declare global {
@@ -46,32 +50,21 @@ interface InventoryItemRowProps {
 
 const InventoryItemRow: React.FC<InventoryItemRowProps> = ({ item, onDelete, onUpdate, location, highlightLowStock, isSelected, onSelect }) => {
     const [isEditing, setIsEditing] = useState(false);
-    const [editValues, setEditValues] = useState<Omit<InventoryItem, 'id'>>(item);
+    const [editValues, setEditValues] = useState<RowDraft>(() => toDraft(item));
     const [isQuantityConverting, setIsQuantityConverting] = useState(false);
     const [listeningField, setListeningField] = useState<keyof Pick<InventoryItem, 'quantity' | 'price' | 'cost'> | null>(null);
     const recognitionRef = useRef<any>(null);
     const targetFieldRef = useRef<keyof Pick<InventoryItem, 'quantity' | 'price' | 'cost'> | null>(null);
     const [unitSuggestions, setUnitSuggestions] = useState<string[]>([]);
     const [isSuggestingUnits, setIsSuggestingUnits] = useState(false);
+    // The conversion answer arrives later, so it is applied to the newest draft.
+    const editValuesRef = useRef(editValues);
+    editValuesRef.current = editValues;
 
 
-    const handleFieldChange = useCallback((field: keyof Omit<InventoryItem, 'id'>, value: string) => {
-        const numericFields = ['price', 'cost', 'quantity', 'parLevel', 'previousStock'];
-        if (numericFields.includes(field)) {
-            const cleaned = value.replace(/[^0-9.]/g, '');
-            const parts = cleaned.split('.');
-            if (parts.length > 2) {
-                value = parts[0] + '.' + parts.slice(1).join('');
-            } else {
-                value = cleaned;
-            }
-        }
-    
-        setEditValues(prev => ({
-            ...prev,
-            [field]: (field === 'price' || field === 'cost') ? parseFloat(value) || 0 : value
-        }));
-     }, []);
+    const handleFieldChange = useCallback((field: keyof RowDraft, value: string) => {
+        setEditValues(prev => changeDraft(prev, field, value));
+    }, []);
 
 
     useEffect(() => {
@@ -112,10 +105,7 @@ const InventoryItemRow: React.FC<InventoryItemRowProps> = ({ item, onDelete, onU
             return;
         }
         // We need to call onUpdate for each field to update the parent state.
-        Object.keys(editValues).forEach(keyStr => {
-            const key = keyStr as keyof Omit<InventoryItem, 'id'>;
-            onUpdate(item.id, key, editValues[key]);
-        });
+        draftUpdates(editValues).forEach(([key, value]) => onUpdate(item.id, key, value));
         setIsEditing(false);
     };
 
@@ -123,9 +113,16 @@ const InventoryItemRow: React.FC<InventoryItemRowProps> = ({ item, onDelete, onU
         const toUnit = prompt(`Convert "${editValues.quantity} ${editValues.unit}" of "${editValues.name}" to which unit? (e.g., kg, lbs, case)`);
         if (toUnit && toUnit.trim() !== '') {
             setIsQuantityConverting(true);
+            // The answer belongs to the quantity and unit as they were when it was asked for.
+            const asked = { quantity: editValues.quantity, unit: editValues.unit };
             try {
-                const newQuantity = await convertUnit(editValues.name, editValues.quantity, editValues.unit, toUnit.trim(), location);
-                setEditValues(prev => ({ ...prev, quantity: newQuantity, unit: toUnit.trim() }));
+                const answer = await convertUnit(editValues.name, asked.quantity, asked.unit, toUnit.trim(), location);
+                const next = convertDraft(editValuesRef.current, asked.quantity, answer, toUnit);
+                if (!next) {
+                    alert(`Cannot convert "${asked.unit}" to "${toUnit.trim()}" for this item.`);
+                } else {
+                    setEditValues(next);
+                }
             } catch (err) {
                 alert(err instanceof Error ? err.message : 'Conversion failed');
             } finally {
@@ -147,9 +144,10 @@ const InventoryItemRow: React.FC<InventoryItemRowProps> = ({ item, onDelete, onU
         }
     };
 
-    const handleToggleListening = (field: 'quantity' | 'price' | 'cost') => {
+    const handleToggleListening = (field: 'quantity' | 'price' | 'cost', fromBox = false) => {
         if (!recognitionRef.current) {
-            alert("Speech recognition is not supported by your browser.");
+            // Only the microphone button explains. A click into the box to type must not pop a message.
+            if (!fromBox) alert("Speech recognition is not supported by your browser.");
             return;
         }
         if (listeningField === field) {
@@ -167,9 +165,7 @@ const InventoryItemRow: React.FC<InventoryItemRowProps> = ({ item, onDelete, onU
 
     const commonInputClass = "bg-black/20 backdrop-blur-sm border border-brand-text/20 p-1 rounded w-full text-brand-text text-sm focus:ring-1 focus:ring-brand-accent focus:border-brand-accent outline-none";
 
-    const quantityNum = parseFloat(item.quantity);
-    const parLevelNum = parseFloat(item.parLevel);
-    const isBelowPar = highlightLowStock && !isNaN(quantityNum) && !isNaN(parLevelNum) && parLevelNum > 0 && quantityNum < parLevelNum;
+    const isBelowPar = highlightLowStock && isBelowParLevel(item.quantity, item.parLevel);
 
 
     return (
@@ -185,7 +181,7 @@ const InventoryItemRow: React.FC<InventoryItemRowProps> = ({ item, onDelete, onU
                             <input 
                                 type="text" 
                                 value={editValues.quantity} 
-                                onClick={() => handleToggleListening('quantity')}
+                                onClick={() => handleToggleListening('quantity', true)}
                                 onChange={e => handleFieldChange('quantity', e.target.value)} 
                                 className={`${commonInputClass} w-24 pr-8 cursor-pointer`} 
                                 placeholder="Click to speak" 
@@ -263,7 +259,7 @@ const InventoryItemRow: React.FC<InventoryItemRowProps> = ({ item, onDelete, onU
                             <input 
                                 type="text" 
                                 value={editValues.cost} 
-                                onClick={() => handleToggleListening('cost')} 
+                                onClick={() => handleToggleListening('cost', true)} 
                                 onChange={e => handleFieldChange('cost', e.target.value)} 
                                 className={`${commonInputClass} w-24 pr-8 cursor-pointer`} 
                                 placeholder="Click to speak" 
@@ -285,7 +281,7 @@ const InventoryItemRow: React.FC<InventoryItemRowProps> = ({ item, onDelete, onU
                             <input 
                                 type="text" 
                                 value={editValues.price} 
-                                onClick={() => handleToggleListening('price')} 
+                                onClick={() => handleToggleListening('price', true)} 
                                 onChange={e => handleFieldChange('price', e.target.value)} 
                                 className={`${commonInputClass} w-24 pr-8 cursor-pointer`} 
                                 placeholder="Click to speak" 
@@ -321,7 +317,7 @@ const InventoryItemRow: React.FC<InventoryItemRowProps> = ({ item, onDelete, onU
                     {isEditing ? (
                         <button onClick={handleSave} className="p-1.5 rounded-full bg-green-500/20 backdrop-blur-sm border border-green-500/30 hover:bg-green-500/30 text-green-300"><CheckIcon className="w-5 h-5"/></button>
                     ) : (
-                        <button onClick={() => { setIsEditing(true); setEditValues(item); }} className="p-1.5 rounded-full bg-brand-text/5 backdrop-blur-sm border border-brand-text/10 hover:bg-brand-accent/30 text-brand-accent hover:text-white"><PencilIcon className="w-5 h-5"/></button>
+                        <button onClick={() => { setIsEditing(true); setEditValues(toDraft(item)); }} className="p-1.5 rounded-full bg-brand-text/5 backdrop-blur-sm border border-brand-text/10 hover:bg-brand-accent/30 text-brand-accent hover:text-white"><PencilIcon className="w-5 h-5"/></button>
                     )}
                     <button onClick={() => onDelete(item.id)} className="p-1.5 rounded-full bg-red-500/20 backdrop-blur-sm border border-red-500/30 hover:bg-red-500/30 text-red-300">
                         <XIcon className="w-5 h-5" />
@@ -379,7 +375,21 @@ export default function App() {
     }
   }, [inventory]);
 
-  const [location, setLocation] = useState<string>('New York, NY');
+  const [location, setLocation] = useState<string>(() => {
+    try {
+      return localStorage.getItem('inventory_beast_location') || 'New York, NY';
+    } catch {
+      // Storage may be unavailable
+    }
+    return 'New York, NY';
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('inventory_beast_location', location);
+    } catch {
+      // Ignore quota errors
+    }
+  }, [location]);
   const [inputMode, setInputMode] = useState<InputMode>(InputMode.Text);
   const [leftPanelTab, setLeftPanelTab] = useState<'add' | 'tools'>('add');
   const [selectedTool, setSelectedTool] = useState<'inventoryAnalytics' | 'docAnalyze' | 'deepResearch' | 'imageAnalyze' | 'videoAnalyze' | 'audioTranscribe' | 'imageGenerator' | 'roadmap' | 'appSummary'>('inventoryAnalytics');
@@ -497,17 +507,15 @@ export default function App() {
         if (inputMode === InputMode.Text && textInput.trim()) {
             setLoadingMessage('Parsing your list...');
             newItems = await processTextInventory(textInput, location, selectedLLM);
-            setTextInput('');
         } else if (inputMode === InputMode.Image && inputFile) {
             setLoadingMessage('Analyzing your image...');
             newItems = await processImageInventory(inputFile, location, selectedLLM);
-            clearFile();
         } else if (inputMode === InputMode.Invoice && inputFile) {
             setLoadingMessage('Processing invoice...');
             const invoiceData = await processInvoiceImage(inputFile, selectedLLM);
-            newItems = invoiceData.items.map(item => ({ ...item, distributor: invoiceData.distributorName, supplier: invoiceData.distributorName }));
-            clearFile();
+            newItems = (Array.isArray(invoiceData?.items) ? invoiceData.items : []).map(item => ({ ...item, distributor: invoiceData.distributorName, supplier: invoiceData.distributorName }));
         }
+        if (!Array.isArray(newItems)) newItems = [];
         
         const validatedItems = newItems
             .filter(item => item && item.name && typeof item.price === 'number' && item.price >= 0)
@@ -522,6 +530,13 @@ export default function App() {
             }));
             
         setInventory(prev => [...prev, ...validatedItems]);
+        // The typed list or the picked file is only cleared once something was added, so a miss can be retried.
+        if (validatedItems.length > 0) {
+            if (inputMode === InputMode.Text) setTextInput('');
+            else clearFile();
+        }
+        const notice = addNotice(newItems.length, validatedItems.length);
+        if (notice) setError(notice);
 
     } catch (err) {
         setError(err instanceof Error ? err.message : 'An unknown error occurred.');
@@ -531,7 +546,16 @@ export default function App() {
     }
   };
 
-  const handleDeleteItem = (id: string) => setInventory(prev => prev.filter(item => item.id !== id));
+  const handleDeleteItem = (id: string) => {
+    setInventory(prev => prev.filter(item => item.id !== id));
+    setSelectedItems(prev => removeFromSelection(prev, id));
+  };
+  const handleClearAll = () => {
+    if (inventory.length === 0) return;
+    if (!window.confirm('Clear the whole inventory? This cannot be undone.')) return;
+    setInventory([]);
+    setSelectedItems(new Set());
+  };
   const handleUpdateItem = (id: string, field: keyof Omit<InventoryItem, 'id'>, value: string | number) => {
     setInventory(prev => prev.map(item => item.id === id ? { ...item, [field]: value } : item));
   };
@@ -545,7 +569,7 @@ export default function App() {
     setIsLoading(true);
     setLoadingMessage(`Formatting for ${format}...`);
     try {
-        const formattedData = await formatInventoryForExport(inventory, format, selectedLLM);
+        const formattedData = await formatInventoryForExport(inventory, format);
         setExportData({title: `Exported Inventory (${format})`, content: formattedData});
     } catch(err) {
         setError(err instanceof Error ? err.message : 'Failed to export data.');
@@ -570,7 +594,7 @@ export default function App() {
             );
 
             if (reportItems.length > 0) {
-                const totalValue = reportItems.reduce((acc, item) => acc + item.price * (parseFloat(item.quantity) || 0), 0);
+                const totalValue = totalCents(reportItems.map(item => ({ perUnit: item.price, quantity: item.quantity }))) / 100;
                 const canonicalDistributorName = reportItems[0].distributor || distributorName.charAt(0).toUpperCase() + distributorName.slice(1);
                 
                 setDistributorReport({
@@ -677,7 +701,7 @@ export default function App() {
     setSelectedItems(new Set());
   };
 
-  const totalValue = sortedAndFilteredInventory.reduce((acc, item) => acc + item.cost * (parseFloat(item.quantity) || 0), 0);
+  const totalValueCents = totalCents(sortedAndFilteredInventory.map(item => ({ perUnit: item.cost, quantity: item.quantity })));
 
   const glassButtonBase = 'backdrop-blur-md border rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm hover:shadow-md';
   const glassInputBase = 'bg-black/20 backdrop-blur-sm border border-brand-text/20 rounded-lg focus:ring-2 focus:ring-brand-accent focus:border-brand-accent outline-none transition';
@@ -889,13 +913,13 @@ export default function App() {
                     Edit ({selectedItems.size})
                 </button>
             )}
-            <div className="relative">
+            <div className="relative max-sm:min-w-0">
                 <input 
                     type="text" 
                     placeholder="Search name or '[distributor] all'"
                     value={searchTerm}
                     onChange={handleSearchChange}
-                    className={`w-56 text-sm px-3 py-1.5 pr-8 ${glassInputBase}`}
+                    className={`w-56 max-sm:max-w-full text-sm px-3 py-1.5 pr-8 ${glassInputBase}`}
                 />
                 {searchTerm && (
                     <button onClick={() => setSearchTerm('')} className="absolute inset-y-0 right-0 flex items-center pr-2 text-brand-text-muted hover:text-brand-text">
@@ -913,7 +937,7 @@ export default function App() {
           </div>
           <div className="text-right">
              <p className="text-brand-text-muted text-sm">Total Value (Filtered)</p>
-             <p className="text-3xl font-bold text-brand-text font-serif">${totalValue.toFixed(2)}</p>
+             <p className="text-3xl font-bold text-brand-text font-serif">${formatCents(totalValueCents)}</p>
           </div>
         </header>
         
@@ -943,7 +967,7 @@ export default function App() {
             {/* Mobile Card View */}
             <div className="lg:hidden flex flex-col gap-4 p-4">
                 {sortedAndFilteredInventory.map(item => (
-                     <div key={item.id} className="bg-brand-surface/60 backdrop-blur-md border border-brand-text/10 rounded-lg p-4 shadow-sm">
+                     <div key={item.id} className={`${highlightLowStock && isBelowParLevel(item.quantity, item.parLevel) ? 'bg-red-900/40 border-l-4 border-l-red-500' : 'bg-brand-surface/60'} backdrop-blur-md border border-brand-text/10 rounded-lg p-4 shadow-sm`}>
                         <div className="flex justify-between items-start mb-2">
                              <div className="flex items-center gap-2">
                                  <input type="checkbox" checked={selectedItems.has(item.id)} onChange={() => handleSelectItem(item.id)} className="form-checkbox h-5 w-5 text-brand-accent bg-brand-surface border-brand-text-muted rounded focus:ring-brand-accent" />
@@ -994,8 +1018,8 @@ export default function App() {
           ) : (
             <div className="flex flex-col items-center justify-center h-full text-center text-brand-text-muted/60">
                 <ClipboardListIcon className="w-24 h-24 mb-4" />
-                <h3 className="text-xl font-semibold text-brand-text font-serif">No inventory items match your filters</h3>
-                <p>Try adjusting your search or filter criteria.</p>
+                <h3 className="text-xl font-semibold text-brand-text font-serif">{inventory.length === 0 ? 'Your inventory is empty' : 'No inventory items match your filters'}</h3>
+                <p>{inventory.length === 0 ? 'Add items to get started.' : 'Try adjusting your search or filter criteria.'}</p>
             </div>
           )}
         </div>
@@ -1007,7 +1031,7 @@ export default function App() {
             <button onClick={() => handleExport(ExportFormat.JSON)} className={`text-sm font-medium py-1 px-3 ${glassButtonBase} bg-brand-text/5 border-brand-text/10 hover:bg-brand-text/10 text-brand-text`}>JSON</button>
             <button onClick={() => handleExport(ExportFormat.List)} className={`text-sm font-medium py-1 px-3 ${glassButtonBase} bg-brand-text/5 border-brand-text/10 hover:bg-brand-text/10 text-brand-text`}>List</button>
           </div>
-          <button onClick={() => setInventory([])} className={`font-bold py-2 px-4 w-full sm:w-auto ${glassButtonBase} bg-brand-accent border-brand-accent-hover hover:bg-brand-accent-hover text-white`}>Clear All</button>
+          <button onClick={handleClearAll} className={`font-bold py-2 px-4 w-full sm:w-auto ${glassButtonBase} bg-brand-accent border-brand-accent-hover hover:bg-brand-accent-hover text-white`}>Clear All</button>
         </footer>
       </main>
     </div>
