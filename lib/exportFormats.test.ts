@@ -33,3 +33,14 @@ test('the list export writes one line per item with blanks filled', () => {
     ].join('\n'));
     assert.equal(toList([]), '');
 });
+
+test('text that a spreadsheet would run as a formula is exported as plain text', () => {
+    const odd = (name: string, quantity = '5') => toCsv([{ ...blank, name, quantity }]).split('\n')[1];
+    assert.equal(odd('=SUM(A1:A9)'), "'=SUM(A1:A9),5,ea,3.2,3,,,,");
+    assert.equal(odd('@home brand'), "'@home brand,5,ea,3.2,3,,,,");
+    assert.equal(odd('+1 extra, large'), `"'+1 extra, large",5,ea,3.2,3,,,,`);
+    assert.equal(odd('-80 freezer bags'), "'-80 freezer bags,5,ea,3.2,3,,,,");
+    // Ordinary names and plain numbers are untouched, including a negative quantity.
+    assert.equal(odd('Eggs', '-4'), 'Eggs,-4,ea,3.2,3,,,,');
+    assert.equal(odd('Half & half 1=1'), 'Half & half 1=1,5,ea,3.2,3,,,,');
+});
