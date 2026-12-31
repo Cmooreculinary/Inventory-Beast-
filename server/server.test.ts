@@ -94,6 +94,13 @@ test('invoice lines that do not add up are pointed out', () => {
   assert.match(checkInvoice([line('Roma', '4', 27.85, 111.4), line('Onion', '', 0.62, 31), line('Romaine', '3', 34.5, 69)]).warning!, /add up: Onion, Romaine\./);
 });
 
+test('a quantity stuck to the name is split off only when the total proves it', () => {
+  const stuck = (lineTotal: number) => checkInvoice([{ name: 'Yellow Onion Jumbo 50 lb', quantity: '', unit: '', price: 0.62, lineTotal }]);
+  assert.deepEqual(stuck(31), { items: [{ name: 'Yellow Onion Jumbo', quantity: '50', unit: 'lb', price: 0.62 }], warning: null });
+  assert.equal(stuck(62).items[0].name, 'Yellow Onion Jumbo 50 lb');
+  assert.match(stuck(62).warning!, /Yellow Onion/);
+});
+
 test('the AI stops at the daily limit, and a failed call costs nothing', async () => {
   const { post, sql, calls, used } = setup(() => { throw new Error('boom'); });
   assert.equal((await post('/api/chat', { messages: [{ sender: 'user', text: 'hi' }] })).status, 502);

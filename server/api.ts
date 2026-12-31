@@ -34,6 +34,11 @@ const PRICE = 'price: your best estimate of a normal US wholesale price in dolla
 export function checkInvoice(lines: any[]): { items: any[]; warning: string | null } {
   const doubtful: string[] = [];
   const items = lines.map(({ lineTotal, ...item }) => {
+    // A PDF can leave the quantity stuck to the name ("Onion 50 lb"). Split it off only when the printed total proves it.
+    const stuck = text(item.name, 200).match(/^(.+?)\s+(\d+(?:\.\d+)?)\s*([a-z]+)$/i);
+    if (readNumber(item.quantity) === null && stuck && lineTotal > 0 && Math.abs(lineCents(item.price, stuck[2]) - Math.round(lineTotal * 100)) <= 2) {
+      item = { ...item, name: stuck[1], quantity: stuck[2], unit: item.unit || stuck[3] };
+    }
     const missing = readNumber(item.quantity) === null;
     const off = lineTotal > 0 && Math.abs(lineCents(item.price, item.quantity) - Math.round(lineTotal * 100)) > 2;
     if (missing || off) doubtful.push(text(item.name, 60));
