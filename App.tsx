@@ -22,6 +22,7 @@ import SmartSearchModal from './components/SmartSearchModal';
 import { toDraft, changeDraft, draftUpdates, convertDraft, type RowDraft } from './lib/rowDraft';
 import { totalCents, formatCents, isBelowPar as isBelowParLevel } from './lib/inventoryMath';
 import { removeFromSelection } from './lib/selection';
+import { addNotice } from './lib/newItems';
 
 // --- Types for Speech Recognition API ---
 declare global {
@@ -506,17 +507,15 @@ export default function App() {
         if (inputMode === InputMode.Text && textInput.trim()) {
             setLoadingMessage('Parsing your list...');
             newItems = await processTextInventory(textInput, location, selectedLLM);
-            setTextInput('');
         } else if (inputMode === InputMode.Image && inputFile) {
             setLoadingMessage('Analyzing your image...');
             newItems = await processImageInventory(inputFile, location, selectedLLM);
-            clearFile();
         } else if (inputMode === InputMode.Invoice && inputFile) {
             setLoadingMessage('Processing invoice...');
             const invoiceData = await processInvoiceImage(inputFile, selectedLLM);
-            newItems = invoiceData.items.map(item => ({ ...item, distributor: invoiceData.distributorName, supplier: invoiceData.distributorName }));
-            clearFile();
+            newItems = (Array.isArray(invoiceData?.items) ? invoiceData.items : []).map(item => ({ ...item, distributor: invoiceData.distributorName, supplier: invoiceData.distributorName }));
         }
+        if (!Array.isArray(newItems)) newItems = [];
         
         const validatedItems = newItems
             .filter(item => item && item.name && typeof item.price === 'number' && item.price >= 0)
@@ -531,6 +530,13 @@ export default function App() {
             }));
             
         setInventory(prev => [...prev, ...validatedItems]);
+        // The typed list or the picked file is only cleared once something was added, so a miss can be retried.
+        if (validatedItems.length > 0) {
+            if (inputMode === InputMode.Text) setTextInput('');
+            else clearFile();
+        }
+        const notice = addNotice(newItems.length, validatedItems.length);
+        if (notice) setError(notice);
 
     } catch (err) {
         setError(err instanceof Error ? err.message : 'An unknown error occurred.');

@@ -78,3 +78,14 @@ test('a click into a number box stays quiet where the browser has no voice input
     }
     assert.ok(app.includes('if (!fromBox) alert("Speech recognition is not supported by your browser.");'));
 });
+
+test('adding items reports what was left out and keeps the input after a miss', () => {
+    const submit = app.slice(app.indexOf('const handleSubmit = async'), app.indexOf('const handleDeleteItem'));
+    assert.ok(submit.includes('addNotice(newItems.length, validatedItems.length)'));
+    assert.ok(submit.includes('if (notice) setError(notice);'));
+    // Clearing happens once, after the items were checked, and only when some were added.
+    assert.equal(submit.split("setTextInput('')").length - 1, 1);
+    assert.equal(submit.split('clearFile()').length - 1, 1);
+    assert.ok(submit.indexOf('if (validatedItems.length > 0)') < submit.indexOf("setTextInput('')"));
+    assert.ok(submit.indexOf('setInventory(prev => [...prev, ...validatedItems])') < submit.indexOf('if (validatedItems.length > 0)'));
+});
