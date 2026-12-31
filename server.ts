@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import { GoogleGenAI } from '@google/genai';
+import { installGuard } from './guard.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -275,6 +276,7 @@ const INVENTORY_ITEM_SCHEMA = {
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
+installGuard(app, IS_PROD);
 app.use(express.json({ limit: '25mb' }));
 
 // Optional strict CORS allowlist (same-origin requests via Cloudflare Pages proxy need no CORS headers)
