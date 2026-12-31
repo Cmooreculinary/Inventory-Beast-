@@ -13,6 +13,20 @@ test('the page and the report value lines with the shared maths', () => {
     assert.ok(!modal.includes('parseFloat(item.quantity)'));
     assert.ok(app.includes('totalCents('));
     assert.ok(app.includes('formatCents('));
+    // The big total is the cost lines, the report total is the price lines, both through the shared maths.
+    assert.ok(app.includes('const totalValueCents = totalCents(sortedAndFilteredInventory.map(item => ({ perUnit: item.cost, quantity: item.quantity })));'));
+    assert.ok(app.includes('${formatCents(totalValueCents)}'));
+    assert.ok(app.includes('const totalValue = totalCents(reportItems.map(item => ({ perUnit: item.price, quantity: item.quantity }))) / 100;'));
+    assert.ok(modal.includes('${formatCents(lineCents(item.price, item.quantity))}'));
+    // No money is worked out with a plain multiply anywhere on the page or the report.
+    for (const source of [app, modal]) {
+        assert.doesNotMatch(source, /\.(cost|price) \* /);
+        assert.doesNotMatch(source, /parseFloat\([a-z]+\.quantity\)/i);
+    }
+});
+
+test('saving a row writes every field through the shared list', () => {
+    assert.ok(app.includes('draftUpdates(editValues).forEach(([key, value]) => onUpdate(item.id, key, value));'));
 });
 
 test('printing keeps the report and hides everything around it', () => {
@@ -33,6 +47,9 @@ test('Clear All asks first and deleted items leave the selection', () => {
     assert.ok(!app.includes('onClick={() => setInventory([])}'));
     const deleteItem = app.slice(app.indexOf('const handleDeleteItem'), app.indexOf('const handleClearAll'));
     assert.ok(deleteItem.includes('removeFromSelection('));
+    // Clearing the list also clears the ticks, so no "Edit (n)" button is left pointing at nothing.
+    const clearAll = app.slice(app.indexOf('const handleClearAll'), app.indexOf('const handleUpdateItem'));
+    assert.match(clearAll, /setInventory\(\[\]\);\s+setSelectedItems\(new Set\(\)\);/);
 });
 
 test('phone cards are marked when stock is low', () => {

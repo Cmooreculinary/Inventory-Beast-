@@ -48,6 +48,8 @@ test('low stock needs a positive par level above the quantity', () => {
     const table: Array<[string, string, boolean]> = [
         ['5', '20', true], ['20', '20', false], ['25', '20', false], ['5', '', false], ['5', '0', false],
         ['', '20', false], ['abc', '20', false], ['1,200', '100', false], ['90', '1,000', true],
+        // A par level of 0 means "not tracked": nothing is low against it, not even a negative count.
+        ['-1', '0', false], ['-1', '5', true],
     ];
     for (const [quantity, par, expected] of table) {
         assert.equal(isBelowPar(quantity, par), expected, `${quantity} against ${par}`);
