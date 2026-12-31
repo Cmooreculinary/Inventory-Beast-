@@ -90,6 +90,7 @@ export const processInvoiceImage = async (
   invoiceFile: File
 ): Promise<{
   distributorName: string;
+  warning: string | null;
   items: Omit<InventoryItem, 'id' | 'parLevel' | 'previousStock' | 'distributor' | 'supplier' | 'cost'>[];
 }> => {
   const { data, mimeType } = await fileToBase64(invoiceFile);

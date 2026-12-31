@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { DAILY_NEURONS } from './ai.ts';
-import { handleApi } from './api.ts';
+import { checkInvoice, handleApi } from './api.ts';
 import { gate } from './gate.ts';
 import { convertExactly } from './units.ts';
 
@@ -84,6 +84,14 @@ test('photos go to the AI as pictures, and invoices from files as text', async (
   assert.equal(res.body.distributorName, 'Acme');
   assert.match(calls[1].input.messages[1].content, /Flour 2 bag 19\.50/);
   assert.equal((await post('/api/inventory/parse', { mode: 'image', fileData: 'aGk=', mimeType: 'video/mp4' })).status, 400);
+});
+
+test('invoice lines that do not add up are pointed out', () => {
+  const line = (name: string, quantity: string, price: number, lineTotal: number) => ({ name, quantity, unit: 'case', price, lineTotal });
+  const good = checkInvoice([line('Roma', '4', 27.85, 111.4), line('Lemons', '1', 41.75, 0)]);
+  assert.equal(good.warning, null);
+  assert.ok(!('lineTotal' in good.items[0]));
+  assert.match(checkInvoice([line('Roma', '4', 27.85, 111.4), line('Onion', '', 0.62, 31), line('Romaine', '3', 34.5, 69)]).warning!, /add up: Onion, Romaine\./);
 });
 
 test('the AI stops at the daily limit, and a failed call costs nothing', async () => {
