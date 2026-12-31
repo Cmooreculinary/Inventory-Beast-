@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { InventoryItem } from '../types';
-import { smartSearchMatch } from '../services/geminiService';
+import { smartSearchMatch } from '../services/aiService';
 import { SparklesIcon, XIcon } from './icons';
 
 interface SmartSearchModalProps {
@@ -57,7 +57,7 @@ const SmartSearchModal: React.FC<SmartSearchModalProps> = ({ inventory, onClose 
 
         <div className="p-4 space-y-3 overflow-y-auto">
           <p className="text-xs text-brand-text-muted">
-            Match inventory items by meaning using text, a photo, or an audio clip (cosine similarity ranking).
+            Match inventory items by meaning using text, a photo, or an audio clip.
           </p>
           {error && (
             <div className="bg-red-900/50 border border-red-500 text-red-200 p-2 rounded text-xs">{error}</div>

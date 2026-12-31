@@ -1,40 +1,23 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { BotIcon, XIcon, MicrophoneIcon, StopIcon, SparklesIcon, SoundOnIcon, MapPinIcon } from './icons';
-import { streamChatResponse, generateSpeech, GroundingSource } from '../services/geminiService';
+import { BotIcon, XIcon, MicrophoneIcon, StopIcon, SparklesIcon, SoundOnIcon } from './icons';
+import { askAssistant } from '../services/aiService';
 import { useLiveConversation } from '../hooks/useLiveConversation';
 
 type Message = {
   sender: 'user' | 'bot';
   text: string;
-  sources?: GroundingSource[];
 };
 
-type AssistantMode = 'chat' | 'search' | 'maps';
-
-function isSafeHttpUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
-  }
-}
-
-const AIAssistant: React.FC<{ isOpen: boolean; onClose: () => void; selectedLLM: string }> = ({
+const AIAssistant: React.FC<{ isOpen: boolean; onClose: () => void }> = ({
   isOpen,
   onClose,
-  selectedLLM,
 }) => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
-  const [mode, setMode] = useState<AssistantMode>('chat');
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
-  const [latLng, setLatLng] = useState<{ latitude: number; longitude: number } | null>(null);
-  const [isLocating, setIsLocating] = useState(false);
   const [playingMessage, setPlayingMessage] = useState<string | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const { isLive, startConversation, stopConversation, liveTranscript } = useLiveConversation({
     onError: (e) => setError(e),
@@ -47,49 +30,22 @@ const AIAssistant: React.FC<{ isOpen: boolean; onClose: () => void; selectedLLM:
 
   useEffect(() => {
     return () => {
-      audioRef.current?.pause();
+      window.speechSynthesis?.cancel();
     };
   }, []);
 
-  const handleSpeak = async (text: string) => {
+  // The phone or computer's own voice reads the answer.
+  const handleSpeak = (text: string) => {
     if (playingMessage) return;
+    if (!window.speechSynthesis) {
+      setError('Reading aloud is not supported in this browser.');
+      return;
+    }
+    const speech = new SpeechSynthesisUtterance(text);
+    speech.lang = 'en-US';
+    speech.onend = speech.onerror = () => setPlayingMessage(null);
     setPlayingMessage(text);
-    setError(null);
-    try {
-      const { data, mimeType } = await generateSpeech(text);
-      const audio = new Audio(`data:${mimeType};base64,${data}`);
-      audioRef.current = audio;
-      audio.onended = () => setPlayingMessage(null);
-      audio.onerror = () => {
-        setError('Failed to play audio.');
-        setPlayingMessage(null);
-      };
-      await audio.play();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Speech error.');
-      setPlayingMessage(null);
-    }
-  };
-
-  const handleModeChange = (newMode: AssistantMode) => {
-    setMode(newMode);
-    setError(null);
-    if (newMode === 'maps' && !latLng && navigator.geolocation) {
-      setIsLocating(true);
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          setLatLng({
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-          });
-          setIsLocating(false);
-        },
-        (err) => {
-          setError(`Location unavailable: ${err.message}. Maps search will still run without GPS bias.`);
-          setIsLocating(false);
-        }
-      );
-    }
+    window.speechSynthesis.speak(speech);
   };
 
   const handleSend = async () => {
@@ -107,24 +63,8 @@ const AIAssistant: React.FC<{ isOpen: boolean; onClose: () => void; selectedLLM:
     setError(null);
 
     try {
-      await streamChatResponse(
-        history,
-        mode,
-        selectedLLM,
-        mode === 'maps' ? latLng : null,
-        (delta) => {
-          setMessages((prev) => {
-            const last = prev[prev.length - 1];
-            return [...prev.slice(0, -1), { ...last, text: last.text + delta }];
-          });
-        },
-        (sources) => {
-          setMessages((prev) => {
-            const last = prev[prev.length - 1];
-            return [...prev.slice(0, -1), { ...last, sources }];
-          });
-        }
-      );
+      const answer = await askAssistant(history);
+      setMessages((prev) => [...prev.slice(0, -1), { sender: 'bot', text: answer }]);
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'An unknown error occurred.';
       setError(errorMessage);
@@ -134,25 +74,6 @@ const AIAssistant: React.FC<{ isOpen: boolean; onClose: () => void; selectedLLM:
     }
   };
 
-  const glassButtonBase = 'backdrop-blur-md border rounded-full transition-colors duration-200';
-
-  const ModeButton: React.FC<{ current: AssistantMode; target: AssistantMode; children: React.ReactNode }> = ({
-    current,
-    target,
-    children,
-  }) => (
-    <button
-      onClick={() => handleModeChange(target)}
-      className={`px-3 py-1 text-xs font-semibold flex items-center gap-1 ${glassButtonBase} ${
-        current === target
-          ? 'bg-brand-accent/20 border-brand-accent/30 text-brand-text'
-          : 'bg-brand-text/5 border-brand-text/10 text-brand-text-muted hover:bg-brand-text/10'
-      }`}
-    >
-      {children}
-    </button>
-  );
-
   if (!isOpen) return null;
 
   return (
@@ -160,12 +81,7 @@ const AIAssistant: React.FC<{ isOpen: boolean; onClose: () => void; selectedLLM:
       <header className="flex items-center justify-between p-4 bg-black/20 border-b border-brand-text/10">
         <div className="flex items-center gap-2">
           <BotIcon className="w-6 h-6 text-brand-accent" />
-          <div>
             <h2 className="text-lg font-bold text-brand-text font-serif leading-tight">AI Assistant</h2>
-            <p className="text-[10px] text-brand-text-muted">
-              {mode === 'search' ? 'Google Search grounded' : mode === 'maps' ? 'Google Maps grounded' : selectedLLM}
-            </p>
-          </div>
         </div>
         <button onClick={onClose} className="text-brand-text-muted hover:text-brand-text">
           <XIcon className="w-6 h-6" />
@@ -176,7 +92,7 @@ const AIAssistant: React.FC<{ isOpen: boolean; onClose: () => void; selectedLLM:
         <div className="flex flex-col gap-4">
           {messages.length === 0 && (
             <div className="text-center text-brand-text-muted text-xs py-8">
-              Ask about par levels, menu costing, live distributor prices (Search), or nearby suppliers (Maps).
+              Ask about par levels, menu costing, substitutions or cutting waste. I can't see live prices or your list.
             </div>
           )}
           {messages.map((msg, i) => (
@@ -194,33 +110,6 @@ const AIAssistant: React.FC<{ isOpen: boolean; onClose: () => void; selectedLLM:
                 }`}
               >
                 <p className="text-sm whitespace-pre-wrap">{msg.text || (isLoading && i === messages.length - 1 ? '...' : '')}</p>
-                {msg.sources && msg.sources.length > 0 && (
-                  <div className="mt-2 pt-2 border-t border-brand-text/20">
-                    <h4 className="text-xs font-bold mb-1">Sources:</h4>
-                    <ul className="text-xs space-y-1.5">
-                      {msg.sources.map((source, idx) =>
-                        isSafeHttpUrl(source.url) ? (
-                          <li key={idx}>
-                            <a
-                              href={source.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-brand-accent hover:underline font-medium"
-                            >
-                              {source.kind === 'maps' ? '📍 ' : ''}
-                              {source.title}
-                            </a>
-                            {source.snippets && source.snippets.length > 0 && (
-                              <p className="text-[11px] text-brand-text-muted italic mt-0.5">
-                                “{source.snippets[0]}”
-                              </p>
-                            )}
-                          </li>
-                        ) : null
-                      )}
-                    </ul>
-                  </div>
-                )}
                 {msg.sender === 'bot' && msg.text && !msg.text.startsWith('Error:') && (
                   <button
                     onClick={() => handleSpeak(msg.text)}
@@ -251,16 +140,6 @@ const AIAssistant: React.FC<{ isOpen: boolean; onClose: () => void; selectedLLM:
       )}
 
       <div className="p-4 border-t border-brand-text/10 bg-black/20">
-        <div className="flex items-center justify-center gap-2 mb-2">
-          <ModeButton current={mode} target="chat">Chat</ModeButton>
-          <ModeButton current={mode} target="search">Search</ModeButton>
-          <ModeButton current={mode} target="maps">
-            <MapPinIcon className="w-3 h-3" /> Maps
-          </ModeButton>
-        </div>
-        {isLocating && (
-          <p className="text-xs text-center text-brand-accent animate-pulse mb-1">Getting your location...</p>
-        )}
         <div className="flex items-center gap-2">
           <input
             type="text"

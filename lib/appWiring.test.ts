@@ -86,7 +86,7 @@ test('the business location is remembered', () => {
 });
 
 test('exports no longer call the server', () => {
-    assert.ok(!read('../services/geminiService.ts').includes('/api/inventory/export'));
+    assert.ok(!read('../services/aiService.ts').includes('/api/inventory/export'));
 });
 
 test('a conversion is applied with the quantity it was asked for', () => {

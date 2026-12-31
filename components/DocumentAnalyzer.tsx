@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { analyzeDocumentFile } from '../services/geminiService';
+import { analyzeDocumentFile } from '../services/aiService';
 import { DocumentArrowUpIcon, XIcon } from './icons';
 import Loader from './Loader';
 
