@@ -147,3 +147,190 @@ test('unknown addresses and unreadable requests get a plain answer', async () =>
   assert.equal((await post('/api/creative/video', {})).status, 404);
   assert.equal((await handleApi(new Request('https://beast.test/api/chat', { method: 'POST', body: '{' }), env)).status, 400);
 });
+
+const stock = (count: number, last = 'Saffron') => Array.from({ length: count }, (_, n) => (n === count - 1
+  ? { name: last, quantity: '1', unit: 'each', price: 1000, cost: 1000, parLevel: '' }
+  : { name: `Item ${n + 1}`, quantity: '1', unit: 'each', price: 1, cost: 1, parLevel: '' }));
+const named = (count: number, last = `Item ${count}`) => Array.from({ length: count }, (_, n) => ({ id: `i${n}`, name: n === count - 1 ? last : `Item ${n + 1}` }));
+const spices = () => reply({ groups: [{ name: 'Spices', numbers: [1] }], advice: [] });
+const numbered = (prompt: string) => (prompt.match(/^\d+\. /gm) ?? []).length;
+
+test('the report counts every item on a long list', async () => {
+  const { post, calls } = setup(spices);
+  const { body } = await post('/api/inventory/analyze', { items: stock(350) });
+  assert.match(body.text, /350 items, worth \$1349\.00 at cost/);
+  assert.match(body.text, /- Spices: \$1000\.00 \(1\)/);
+  assert.match(body.text, /- Other: \$349\.00 \(349\)/);
+  assert.match(body.text, /MOST VALUABLE\n- Saffron: 1 each, \$1000\.00/);
+  assert.ok(body.text.split('\n').includes('The AI sorted the 300 most valuable items into groups. The other 50 are under Other.'));
+  const prompt = calls[0].input.messages[1].content;
+  assert.equal(numbered(prompt), 300);
+  assert.ok(prompt.includes('1. Saffron:'));
+  assert.ok(prompt.includes('Whole list: $1349.00'));
+});
+
+test('a list of exactly 300 is shown to the AI in its own order, with no note', async () => {
+  const { post, calls } = setup(spices);
+  const { body } = await post('/api/inventory/analyze', { items: stock(300) });
+  assert.ok(calls[0].input.messages[1].content.includes('300. Saffron:'));
+  assert.ok(!body.text.includes('The AI sorted'));
+  assert.match(body.text, /300 items, worth \$1299\.00 at cost/);
+});
+
+test('with 301 items the note says one item, in good English', async () => {
+  const { post } = setup(spices);
+  const { body } = await post('/api/inventory/analyze', { items: stock(301) });
+  assert.ok(body.text.split('\n').includes('The AI sorted the 300 most valuable items into groups. The other 1 is under Other.'));
+  assert.match(body.text, /301 items, worth \$1300\.00 at cost/);
+});
+
+test("left-over items join the AI's own Other group", async () => {
+  const { post } = setup(() => reply({ groups: [{ name: 'Dry Goods', numbers: [1, 4] }, { name: 'OTHER', numbers: [2] }], advice: [] }));
+  const { body } = await post('/api/inventory/analyze', { items: [
+    { name: 'Salt', quantity: '1', unit: 'box', cost: 2 },
+    { name: 'Twine', quantity: '1', unit: 'roll', cost: 3 },
+    { name: 'Foil', quantity: '2', unit: 'roll', cost: 4 },
+    { name: 'Rice', quantity: '1', unit: 'bag', cost: 10 },
+  ] });
+  assert.equal(body.text.match(/^- other: /gim)?.length, 1);
+  assert.ok(body.text.split('\n').includes('- OTHER: $11.00 (2)'));
+  assert.ok(body.text.split('\n').includes('- Dry Goods: $12.00 (2)'));
+});
+
+test('the report lists the five most valuable items, best first', async () => {
+  const { post } = setup(() => reply({ groups: [], advice: [] }));
+  const { body } = await post('/api/inventory/analyze', { items: ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((name, n) => ({ name, quantity: '1', unit: 'each', cost: n + 1 })) });
+  assert.deepEqual(body.text.split('\n\n').find((s: string) => s.startsWith('MOST VALUABLE')),
+    'MOST VALUABLE\n- G: 1 each, $7.00\n- F: 1 each, $6.00\n- E: 1 each, $5.00\n- D: 1 each, $4.00\n- C: 1 each, $3.00');
+});
+
+test("the report's sums are exact with awkward decimals", async () => {
+  const { post } = setup(() => reply({ groups: [{ name: 'All', numbers: [1, 2, 3] }], advice: [] }));
+  const { body } = await post('/api/inventory/analyze', { items: [
+    { name: 'A', quantity: '3', unit: 'lb', cost: 2.675 },
+    { name: 'B', quantity: '3', unit: 'lb', cost: 0.1 },
+    { name: 'C', quantity: '1', unit: 'lb', cost: 1.005 },
+  ] });
+  assert.match(body.text, /3 items, worth \$9\.34 at cost/);
+  assert.match(body.text, /- All: \$9\.34 \(3\)/);
+  assert.match(body.text, /- A: 3 lb, \$8\.03/);
+});
+
+test('a report on too many items is refused, not cut', async () => {
+  const { post, calls } = setup(spices);
+  const res = await post('/api/inventory/analyze', { items: stock(1001) });
+  assert.equal(res.status, 422);
+  assert.match(res.body.error, /up to 1000 items/);
+  assert.match(res.body.error, /1001/);
+  assert.equal(calls.length, 0);
+  const most = await post('/api/inventory/analyze', { items: stock(1000) });
+  assert.equal(most.status, 200);
+  assert.match(most.body.text, /1000 items, worth \$1999\.00 at cost/);
+});
+
+test('smart search looks at every item, in parts', async () => {
+  const { post, calls } = setup((_, input) => {
+    const found = input.messages[1].content.match(/^(\d+)\. Saffron threads$/m);
+    return reply({ matches: [found ? { number: Number(found[1]), score: 90 } : { number: 1, score: 20 }] });
+  });
+  const { body } = await post('/api/search/match', { queryText: 'saffron', items: named(400, 'Saffron threads') });
+  assert.equal(calls.length, 3);
+  assert.deepEqual(body.matches[0], { id: 'i399', score: 0.9 });
+  assert.deepEqual(body.matches, [...body.matches].sort((a: any, b: any) => b.score - a.score));
+  for (const call of calls) assert.ok(numbered(call.input.messages[1].content) <= 150);
+  assert.ok(body.matches.length <= 12);
+});
+
+test('a list of 150 is one search question, and 151 is two', async () => {
+  for (const [count, asked] of [[150, 1], [151, 2]]) {
+    const { post, calls } = setup(() => reply({ matches: [] }));
+    await post('/api/search/match', { queryText: 'rice', items: named(count) });
+    assert.equal(calls.length, asked);
+  }
+});
+
+test('smart search on too many items is refused, not cut', async () => {
+  const { post, calls } = setup(() => reply({ matches: [] }));
+  const res = await post('/api/search/match', { queryText: 'rice', items: named(1001) });
+  assert.equal(res.status, 422);
+  assert.match(res.body.error, /up to 1000 items/);
+  assert.match(res.body.error, /1001/);
+  assert.equal(calls.length, 0);
+});
+
+test('smart search gives at most 12 matches across all parts', async () => {
+  const { post } = setup(() => reply({ matches: Array.from({ length: 12 }, (_, n) => ({ number: n + 1, score: 99 - n })) }));
+  const { body } = await post('/api/search/match', { queryText: 'rice', items: named(300) });
+  assert.equal(body.matches.length, 12);
+  assert.ok(body.matches.every((m: any) => m.score >= 0.88));
+  assert.deepEqual(body.matches, [...body.matches].sort((a: any, b: any) => b.score - a.score));
+});
+
+test("a search that fails part-way settles the day's count before it answers", async () => {
+  const { post, used } = setup(async (_, input) => {
+    if (/^1\. Item 1$/m.test(input.messages[1].content)) throw new Error('boom');
+    await new Promise((r) => setTimeout(r, 40));
+    return reply({ matches: [{ number: 1, score: 50 }] });
+  });
+  const res = await post('/api/search/match', { queryText: 'rice', items: named(300) });
+  assert.equal(res.status, 502);
+  assert.ok(Math.abs(used() - 4) < 0.001);
+});
+
+test('no more than 5 search questions are in flight at once', async () => {
+  let flying = 0, most = 0;
+  const { post, calls } = setup(async () => {
+    most = Math.max(most, ++flying);
+    await new Promise((r) => setTimeout(r, 15));
+    flying--;
+    return reply({ matches: [] });
+  });
+  await post('/api/search/match', { queryText: 'rice', items: named(1000) });
+  assert.equal(calls.length, 7);
+  assert.equal(most, 5);
+});
+
+test('when a batch fails, the later parts are not asked', async () => {
+  const { post, calls } = setup(() => { throw new Error('boom'); });
+  const res = await post('/api/search/match', { queryText: 'rice', items: named(1000) });
+  assert.equal(res.status, 502);
+  assert.equal(calls.length, 5);
+});
+
+test('smart search ignores numbers that are not in the part, repeats and empty entries', async () => {
+  const { post } = setup(() => reply({ matches: [null, { number: 5, score: 80 }, { number: 5, score: 10 }, { number: 999, score: 99 }, { number: 0, score: 99 }] }));
+  const res = await post('/api/search/match', { queryText: 'rice', items: named(151) });
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body.matches, [{ id: 'i4', score: 0.8 }]);
+});
+
+test('a photo goes with every part of a search', async () => {
+  const { post, calls } = setup(() => reply({ matches: [] }));
+  await post('/api/search/match', { queryText: '', items: named(300), fileData: 'aGk=', mimeType: 'image/jpeg' });
+  assert.equal(calls.length, 2);
+  for (const call of calls) {
+    const [photo, question] = call.input.messages[1].content;
+    assert.equal(photo.image_url.url, 'data:image/jpeg;base64,aGk=');
+    assert.ok(question.text.includes('Looking for: what is in the picture'));
+    assert.equal(numbered(question.text), 150);
+  }
+});
+
+test('a sound clip is turned into words once, then every part is searched with them', async () => {
+  const { post, calls } = setup((model) => (model.includes('whisper') ? { text: 'two cases of roma', transcription_info: { duration: 6 } } : reply({ matches: [] })));
+  await post('/api/search/match', { queryText: '', items: named(300), fileData: 'aGk=', mimeType: 'audio/webm' });
+  assert.equal(calls.filter((c) => c.model.includes('whisper')).length, 1);
+  const asked = calls.filter((c) => !c.model.includes('whisper'));
+  assert.equal(asked.length, 2);
+  for (const call of asked) assert.ok(call.input.messages[1].content.includes('Looking for: two cases of roma'));
+});
+
+test('invoice lines that are not data do not stop the import', async () => {
+  const roma = { name: 'Roma', quantity: '4', unit: 'case', price: 27.85, lineTotal: 111.4 };
+  const { lineTotal, ...kept } = roma;
+  assert.deepEqual(checkInvoice([null, 'Roma 4 case', roma]), { items: [null, 'Roma 4 case', kept], warning: null });
+  const { post } = setup(() => reply({ distributorName: 'Acme', items: [null, roma] }));
+  const res = await post('/api/inventory/parse', { mode: 'invoice', fileData: Buffer.from('Roma 4 case 27.85 111.40').toString('base64'), mimeType: 'text/csv' });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.items.length, 2);
+});
