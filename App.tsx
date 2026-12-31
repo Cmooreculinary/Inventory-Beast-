@@ -499,6 +499,7 @@ export default function App() {
     setIsLoading(true);
     try {
         let newItems: any[] = [];
+        let warning: string | null = null;
         if (inputMode === InputMode.Text && textInput.trim()) {
             setLoadingMessage('Parsing your list...');
             newItems = await processTextInventory(textInput, location);
@@ -508,6 +509,7 @@ export default function App() {
         } else if (inputMode === InputMode.Invoice && inputFile) {
             setLoadingMessage('Processing invoice...');
             const invoiceData = await processInvoiceImage(inputFile);
+            warning = invoiceData.warning;
             newItems = (Array.isArray(invoiceData?.items) ? invoiceData.items : []).map(item => ({ ...item, distributor: invoiceData.distributorName, supplier: invoiceData.distributorName }));
         }
         if (!Array.isArray(newItems)) newItems = [];
@@ -530,7 +532,7 @@ export default function App() {
             if (inputMode === InputMode.Text) setTextInput('');
             else clearFile();
         }
-        const notice = addNotice(newItems.length, validatedItems.length);
+        const notice = [addNotice(newItems.length, validatedItems.length), warning].filter(Boolean).join(' ');
         if (notice) setError(notice);
 
     } catch (err) {
